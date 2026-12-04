@@ -1,3 +1,4 @@
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from unittest.mock import patch
 from gamecast import chat
 from gamecast.game import SnakeGame
 from gamecast.maze import Maze
+from gamecast.host import LocalHost
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +74,26 @@ class CliTests(unittest.TestCase):
             self.assertIn("[解说]", result.stdout)
             self.assertIn("5 步", result.stdout)
 
+    def test_bridge_routes_comment_and_reply_through_child_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp, "room bridge.py")
+            reply_file = Path(tmp, "reply.json")
+            script.write_text(f"#!{sys.executable}\n"
+                "import json, os, sys\n"
+                "print(json.dumps(dict(id='m42', author='Alice', text='score?')), flush=True)\n"
+                "reply = sys.stdin.readline()\n"
+                "with open(os.environ['REPLY_FILE'], 'w') as f: f.write(reply)\n"
+                "sys.stdin.read()\n")
+            script.chmod(0o700)
+            env = dict(os.environ, GAMECAST_CHAT_BRIDGE=str(script), REPLY_FILE=str(reply_file))
+            result = cli("play", "--game", "maze", "--chat", "bridge", "--reply",
+                         "--ticks", "16", "--fps", "10", env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("score?", result.stdout)
+            reply = json.loads(reply_file.read_text())
+            self.assertEqual((reply["author"], reply["id"]), ("Alice", "m42"))
+            self.assertIn("得分", reply["text"])
+
     def test_stream_configuration_redaction(self):
         env = dict(os.environ, GAMECAST_BAD_URL="https://example.invalid/secret-marker")
         result = cli("play", "--ticks", "1", "--stream-env", "GAMECAST_BAD_URL", env=env)
@@ -85,6 +107,39 @@ class CliTests(unittest.TestCase):
             result = cli("play", "--record", str(path), "--ticks", "1")
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(path.read_bytes(), b"keep")
+
+
+class HostTests(unittest.TestCase):
+    def generate(self, host, fallback):
+        host.submit(fallback, question="score?")
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            lines = list(host.drain())
+            if lines:
+                return lines[0].text
+            time.sleep(0.01)
+        self.fail("主播未返回解说")
+
+    def test_ollama_request_and_generated_commentary(self):
+        response = io.BytesIO(b'{"message":{"content":"Well played!"}}')
+        with patch("gamecast.host.urllib.request.urlopen", return_value=response) as send:
+            host = LocalHost("test-model")
+            self.addCleanup(host.close)
+            self.assertEqual(self.generate(host, "score 3"), "Well played!")
+            request = send.call_args.args[0]
+            payload = json.loads(request.data)
+            self.assertEqual(request.full_url, "http://127.0.0.1:11434/api/chat")
+            self.assertEqual(payload["model"], "test-model")
+            self.assertIn("score 3", payload["messages"][1]["content"])
+
+    def test_ollama_unavailable_uses_fallback_and_continues(self):
+        with patch("gamecast.host.urllib.request.urlopen", side_effect=ConnectionRefusedError) as send:
+            host = LocalHost("offline")
+            self.addCleanup(host.close)
+            self.assertEqual(self.generate(host, "开局"), "开局")
+            self.assertTrue(host.error.is_set())
+            self.assertEqual(self.generate(host, "得分"), "得分")
+            send.assert_called_once()
 
 
 class ChatTests(unittest.TestCase):
