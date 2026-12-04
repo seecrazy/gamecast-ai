@@ -10,6 +10,7 @@ class Maze:
 
     def __init__(self, seed=0):
         self.random = random.Random(seed)
+        self.tick = 0
         self.round = 0
         self.score = 0
         self._start_round()
@@ -32,6 +33,7 @@ class Maze:
             cell = (x + 2*dx, y + 2*dy)
             self.open_cells.update(((x + dx, y + dy), cell))
             stack.append(cell)
+        self.walls = {(x, y) for x in range(self.width) for y in range(self.height)} - self.open_cells
         self.route = self._find_route()
 
     def _find_route(self):
@@ -62,3 +64,15 @@ class Maze:
             self.score += 1
             return f"抵达出口！已经走通 {self.score} 座迷宫。"
         return ""
+
+    @property
+    def body(self):
+        return [self.position]
+
+    @property
+    def food(self):
+        return self.exit
+
+    def step(self):
+        self.tick += 1
+        return self.advance()
