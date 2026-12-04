@@ -32,12 +32,14 @@ def main(argv=None):
     play.add_argument("--chat", choices=("local", "twitch", "youtube"), action="append",
                       help="评论来源，可重复；默认 local")
     play.add_argument("--reply", action="store_true", help="允许主播向已配置的平台发送回复")
+    play.add_argument("--speak", action="store_true", help="在本机扬声器播放解说")
     play.add_argument("--model", metavar="MODEL", help="使用本地 Ollama 模型生成中文解说及回复")
     play.add_argument("--no-preview", action="store_true", help="关闭终端棋盘显示")
     args = parser.parse_args(argv)
     if args.command == "list":
         print("\n".join(f"{key}\t{title}" for key, title in GAMES.items()))
         return 0
+    args.title = GAMES[args.game]
     args.chat = list(dict.fromkeys(args.chat or ["local"]))
     if args.record and (args.record.suffix.lower() != ".mp4" or args.record.exists()):
         parser.error("--record 需要尚未使用的 .mp4 路径")

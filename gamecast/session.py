@@ -30,8 +30,7 @@ def board(game):
 
 
 def run(args, streams):
-    from .__main__ import GAMES
-    title = GAMES[args.game]
+    title = args.title
     game = SnakeGame(args.seed) if args.game == "snake" else Maze(args.seed)
     interactive = sys.stdout.isatty() and not args.no_preview
     history = deque(maxlen=6)
@@ -45,6 +44,11 @@ def run(args, streams):
         # Verify chat credentials before creating a recording or connecting to ingest.
         chat = ChatHub(args.chat, auto_reply=args.reply)
         stack.callback(chat.close)
+        speaker = None
+        if args.speak:
+            from .speaker import Speaker
+            speaker = Speaker()
+            stack.callback(speaker.close)
         media = None
         if args.record or streams:
             if args.record:
@@ -90,6 +94,8 @@ def run(args, streams):
             if host.error.is_set() and not reported_model_error:
                 log("本地模型连接失败，已使用游戏事件解说。")
                 reported_model_error = True
+            if speaker:
+                speaker.speak(" ".join(spoken))
             if media:
                 media.write(game, " ".join(spoken))
             if interactive:
