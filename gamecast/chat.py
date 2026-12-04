@@ -189,7 +189,13 @@ class ChatHub:
             with self.lock:
                 self._status[platform] = value
 
+        recent_ids = deque(maxlen=2048)
+
         def publish(comment):
+            if comment.id:
+                if comment.id in recent_ids:
+                    return
+                recent_ids.append(comment.id)
             try:
                 self.inbox.put_nowait(comment)
             except queue.Full:
@@ -201,9 +207,20 @@ class ChatHub:
             except queue.Empty:
                 return None
 
-        status("connecting")
         try:
-            ADAPTERS[platform](self.stop, publish, take, status)
+            for attempt in range(5):
+                status("connecting")
+                try:
+                    ADAPTERS[platform](self.stop, publish, take, status)
+                    return
+                except (PermissionError, ssl.SSLCertVerificationError):
+                    raise
+                except OSError:
+                    if platform != "twitch" or attempt == 4:
+                        raise
+                    status(f"disconnected; reconnect in {2 ** attempt}s")
+                    if self.stop.wait(2 ** attempt):
+                        return
         except ConfigError as error:
             status("error: " + str(error))
         except HTTPError as error:
