@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -225,6 +226,32 @@ class ChatTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe") and
                      any(shutil.which(p) for p in ("say", "espeak-ng", "espeak")), "需要 FFmpeg、FFprobe 和语音引擎")
 class MediaTests(unittest.TestCase):
+    def test_failed_stream_leaves_recording_running(self):
+        with tempfile.TemporaryDirectory() as tmp, socket.socket() as unavailable:
+            unavailable.bind(("127.0.0.1", 0))
+            port = unavailable.getsockname()[1]
+            env = dict(os.environ, UNAVAILABLE=f"rtmp://127.0.0.1:{port}/live/dummy-key")
+            path = Path(tmp, "healthy.mp4")
+            result = cli("play", "--stream-env", "UNAVAILABLE", "--record", str(path),
+                         "--ticks", "20", "--fps", "10", env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("20 步", result.stdout)
+            self.assertIn("失败", result.stderr)
+            self.assertNotIn("dummy-key", result.stderr + result.stdout)
+            duration = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
+                "format=duration", "-of", "csv=p=0", str(path)], text=True)
+            self.assertAlmostEqual(float(duration), 2.0, delta=0.35)
+
+    def test_all_streams_unavailable_returns_failure(self):
+        with socket.socket() as unavailable:
+            unavailable.bind(("127.0.0.1", 0))
+            port = unavailable.getsockname()[1]
+            env = dict(os.environ, UNAVAILABLE=f"rtmp://127.0.0.1:{port}/live/dummy-key")
+            result = cli("play", "--stream-env", "UNAVAILABLE", "--ticks", "10", "--fps", "8", env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("失败", result.stderr)
+            self.assertNotIn("dummy-key", result.stderr + result.stdout)
+
     def test_real_mp4_has_moving_video_and_audible_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "live.mp4")
