@@ -86,7 +86,8 @@ def run(args, streams):
                     if source.platform != "local" and not chat.reply(source, text):
                         log(f"[{source.platform}] 回复未入队")
                         continue
-                    log(f"[回复/{source.platform}] @{source.author} {text}")
+                    state = "回复" if source.platform == "local" else "回复已入队"
+                    log(f"[{state}/{source.platform}] @{source.author} {text}")
                 else:
                     log("[解说] " + text)
                 spoken.append(text)
