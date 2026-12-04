@@ -28,10 +28,14 @@ def clean(value, limit):
     return "".join(c if c.isprintable() else " " for c in value[:limit]).strip()
 
 
+class ConfigError(ValueError):
+    """An error whose message contains only static configuration names."""
+
+
 def setting(key):
     value = os.environ.get(key, "").strip()
     if not value or any(c.isspace() for c in value):
-        raise ValueError(f"Missing or invalid environment variable {key}")
+        raise ConfigError(f"Missing or invalid environment variable {key}")
     return value
 
 
@@ -73,7 +77,7 @@ def twitch(stop, publish, take, status):
     channel = setting("TWITCH_CHANNEL").lstrip("#").lower()
     token = setting("TWITCH_TOKEN").removeprefix("oauth:")
     if not all(re.fullmatch(r"[a-z0-9_]+", s) for s in (nick, channel)):
-        raise ValueError("Invalid TWITCH_CHANNEL or TWITCH_NICK")
+        raise ConfigError("Invalid TWITCH_CHANNEL or TWITCH_NICK")
     host = "irc.chat.twitch.tv"
     with socket.create_connection((host, 6697), timeout=5) as raw:
         with ssl.create_default_context().wrap_socket(raw, server_hostname=host) as conn:
@@ -111,7 +115,7 @@ def twitch(stop, publish, take, status):
                         send("PONG " + line[5:])
                     elif line.startswith(":tmi.twitch.tv NOTICE * :"):
                         raise PermissionError("IRC login failed")
-                    elif " ROOMSTATE #" + channel in line.partition(" :")[0]:
+                    elif re.fullmatch(r"(?:@\S+ )?:tmi\.twitch\.tv ROOMSTATE #" + channel, line):
                         status("ready")
                     elif line == ":tmi.twitch.tv RECONNECT":
                         raise ConnectionError("IRC reconnect requested")
@@ -200,6 +204,8 @@ class ChatHub:
         status("connecting")
         try:
             ADAPTERS[platform](self.stop, publish, take, status)
+        except ConfigError as error:
+            status("error: " + str(error))
         except HTTPError as error:
             status(f"error: HTTP {error.code}")
         except Exception as error:
