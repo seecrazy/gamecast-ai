@@ -15,6 +15,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from .bridge import bridge
+
 
 @dataclass(frozen=True)
 class Comment:
@@ -167,7 +169,7 @@ def youtube(stop, publish, take, status):
         stop.wait(0.15)
 
 
-ADAPTERS = {"local": local, "twitch": twitch, "youtube": youtube}
+ADAPTERS = {"local": local, "twitch": twitch, "youtube": youtube, "bridge": bridge}
 
 
 class ChatHub:

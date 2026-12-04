@@ -41,7 +41,6 @@ def run(args, streams):
             print(history[-1], flush=True)
 
     with ExitStack() as stack:
-        # Verify chat credentials before creating a recording or connecting to ingest.
         chat = ChatHub(args.chat, auto_reply=args.reply)
         stack.callback(chat.close)
         speaker = None

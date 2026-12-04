@@ -47,12 +47,14 @@ python3 -m gamecast play --game maze --stream-env ROOM_A --stream-env ROOM_B
 | 本机 | 终端 / MP4 | 默认启用 stdin，一行一条，回复显示在终端 | 无账号要求 |
 | Twitch | 主播后台提供的推流地址 | TLS IRC，支持收发 | `TWITCH_CHANNEL`、`TWITCH_NICK`、`TWITCH_TOKEN`，用户令牌需具备相应的 chat:read / chat:edit 权限 |
 | YouTube Live | 直播控制室提供的推流地址 | Data API v3，支持收发 | `YOUTUBE_LIVE_CHAT_ID` 为该场直播的 activeLiveChatId，`YOUTUBE_ACCESS_TOKEN` 为 OAuth 访问令牌，回发可使用 youtube.force-ssl 范围 |
-| 其他提供兼容 RTMP(S) 入口的平台 | 使用该账号获准的完整地址 | 需要该平台的评论适配器 | 按平台的直播权限与编码要求验证 |
+| 其他提供兼容 RTMP(S) 入口的平台 | 使用该账号获准的完整地址 | 通过单房间 JSON Lines 桥接该平台的 SDK | 按平台的直播权限与编码要求验证 |
 
 ```sh
 python3 -m gamecast play --game snake --chat twitch --chat youtube
 python3 -m gamecast play --game snake --stream-env ROOM_A --chat twitch --reply
 ```
+
+对于其他平台，可使用本机受信任的 SDK 进程，通过双向 JSON Lines 收评与回发。协议、配置和可运行示例见 [弹幕桥接指南](docs/BRIDGE.md)。
 
 第一条命令只读两个直播间的评论。第二条会将生成的回答排入 Twitch 发送队列。每个平台最多每三秒接受一条回复，繁忙时会跳过部分评论。YouTube 从加入后的新消息开始；令牌失效或配额错误会显示在状态行。重新授权后重启会话。协议和授权详见 [Twitch IRC](https://dev.twitch.tv/docs/chat/irc/)、[YouTube 消息列表](https://developers.google.com/youtube/data/reference/rest/v3/liveChatMessages/list) 和 [YouTube 发言](https://developers.google.com/youtube/data/reference/rest/v3/liveChatMessages/insert)。
 

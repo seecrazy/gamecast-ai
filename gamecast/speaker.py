@@ -6,7 +6,7 @@ import tempfile
 
 class Speaker:
     def __init__(self):
-        for name, options in (("say", ["-f", "-"]), ("espeak-ng", ["-v", "cmn", "--stdin"]),
+        for name, options in (("say", ["-v", "Tingting", "-f", "-"]), ("espeak-ng", ["-v", "cmn", "--stdin"]),
                               ("espeak", ["-v", "zh", "--stdin"])):
             program = shutil.which(name)
             if program:

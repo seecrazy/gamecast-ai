@@ -29,7 +29,7 @@ def main(argv=None):
     play.add_argument("--fps", type=int, choices=range(1, 31), metavar="1..30", default=8)
     play.add_argument("--record", type=Path, metavar="FILE.mp4", help="写入新的视频文件")
     play.add_argument("--stream-env", action="append", default=[], metavar="ENV", help="推流地址环境变量，可重复")
-    play.add_argument("--chat", choices=("local", "twitch", "youtube"), action="append",
+    play.add_argument("--chat", choices=("local", "twitch", "youtube", "bridge"), action="append",
                       help="评论来源，可重复；默认 local")
     play.add_argument("--reply", action="store_true", help="允许主播向已配置的平台发送回复")
     play.add_argument("--speak", action="store_true", help="在本机扬声器播放解说")
