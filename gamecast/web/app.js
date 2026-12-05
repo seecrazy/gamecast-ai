@@ -144,7 +144,7 @@ function updateControls() {
   const running = status === "running";
   const unavailable = busy || !online;
   byId("start").disabled = unavailable || running || transitional;
-  byId("stop").disabled = unavailable || !(running || status === "starting");
+  byId("stop").disabled = unavailable || !(running || status === "starting" || state?.pending_switch);
   byId("switch").disabled = unavailable || !running;
   byId("save").disabled = unavailable || transitional;
   fields.game.querySelector('option[value="desktop"]').disabled = platformName(state?.platform || "") === "Linux";

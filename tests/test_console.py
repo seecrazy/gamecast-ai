@@ -160,6 +160,25 @@ class ConsoleTests(unittest.TestCase):
         self.assertTrue(maze, "换游戏后视觉模型应该收到迷宫画面")
         self.assertEqual(maze[0][0]["history"], [])
 
+    def test_last_recording_stays_downloadable_after_switch(self):
+        recording = b"completed recording fixture"
+
+        def session(args, streams, *, cancel, on_log, on_frame, browser_chat):
+            on_frame(b"frame")
+            cancel.wait(5)
+            if args.record:
+                args.record.parent.mkdir(parents=True, exist_ok=True)
+                args.record.write_bytes(recording)
+
+        with patch("gamecast.console.live.run", side_effect=session), control_server() as client:
+            self.assertEqual(client.post("start", {"model": "stub", "record": True})[0], 200)
+            self.wait_for(client, lambda state: state["status"] == "running")
+            self.assertEqual(client.post("switch", {"game": "maze", "record": False})[0], 200)
+            state = self.wait_for(client, lambda item: item["status"] == "running"
+                                  and item["active"]["game"] == "maze")
+            self.assertTrue(state["recording"].endswith(".mp4"))
+            self.assertEqual(client.request("GET", "/api/recording"), (200, "video/mp4", recording))
+
     def test_static_console_injects_page_token_and_serves_assets(self):
         with control_server() as client:
             status, content_type, data = client.request("GET", "/")

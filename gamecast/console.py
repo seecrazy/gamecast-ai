@@ -107,7 +107,8 @@ class Console:
         with self.lock:
             return dict(status=self.status, config=self._public(self.config), active=self._public(self.active),
                         logs=list(self.logs), frame=self.frame_no if self.preview else 0, platform=self.system,
-                        recording=self.recording.name if self.recording else None, error=self.error)
+                        recording=self.recording.name if self.recording else None,
+                        pending_switch=self.pending is not None, error=self.error)
 
     def _log(self, message):
         with self.lock:
@@ -175,7 +176,7 @@ class Console:
 
     def _launch(self, config, args, streams):
         self.status = "starting"
-        self.error = self.preview = self.recording = None
+        self.error = self.preview = None
         self.active = config
         self.cancel = threading.Event()
         self.inbox = queue.Queue(maxsize=32)
