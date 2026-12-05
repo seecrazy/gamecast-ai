@@ -229,8 +229,14 @@ class MediaOutput:
                 raise RuntimeError("语音合成失败，请检查系统语音及语言包") from exc
 
     def write(self, game, text=""):
+        if self.sinks:
+            self.write_rgb(render_rgb(game), text)
+
+    def write_rgb(self, rgb, text=""):
         if not self.sinks:
             return
+        if len(rgb) != WIDTH * HEIGHT * 3:
+            raise ValueError("视频帧需要 640 × 360 的 RGB24 数据。")
         if self.utterance is not None and self.utterance.done():
             self.pending_audio = self.utterance.result()
             self.utterance = None
@@ -241,7 +247,7 @@ class MediaOutput:
         audio = self.pending_audio[:size].ljust(size, b"\0")
         self.pending_audio = self.pending_audio[size:]
         self.frames += 1
-        packet = render_rgb(game), audio
+        packet = rgb, audio
         for sink in self.sinks:
             sink.submit(packet)
         self._check()
