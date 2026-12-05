@@ -31,7 +31,7 @@ python3 -m gamecast play --game maze --model qwen2.5vl:3b --ticks 10 --speak
 
 ## 免费预置游戏
 
-这五款游戏随项目提供，Windows、macOS 和 Linux 使用同一内置实现。可在网页的「游戏」菜单中直接选择，也可用 `python3 -m gamecast list` 查看 ID。它们不需要安装额外的游戏客户端，视觉模式需要一个可用的模型服务。
+这十款游戏随项目提供，Windows、macOS 和 Linux 使用同一内置实现。可在网页的「游戏」菜单中按类型选择，也可用 `python3 -m gamecast list` 查看 ID。它们不需要安装额外的游戏客户端，视觉模式需要一个可用的模型服务。
 
 | 游戏 | ID | 测试内容 |
 | --- | --- | --- |
@@ -40,8 +40,13 @@ python3 -m gamecast play --game maze --model qwen2.5vl:3b --ticks 10 --speak
 | 信标接力 | `relay` | 通过方向键移动到信标 |
 | 星标点击 | `orbit` | 看图定位并发送鼠标点击 |
 | 数字中继 | `switchboard` | 识别画面中的数字并选择对应按键 |
+| 陨石走廊 | `drift` | 街机躲避，观察障碍并切换轨道 |
+| 月面缓降 | `lander` | 物理模拟，控制下降速度与燃料 |
+| 线路拼图 | `circuit` | 空间拼图，旋转线路块接通两端 |
+| 回声序列 | `echo` | 短时记忆，隐藏提示后复述数字 |
+| 节水花园 | `garden` | 资源策略，有限水量分配 |
 
-例如，用 `python3 -m gamecast play --game orbit --model qwen2.5vl:3b --ticks 6` 测鼠标操作。换成 `relay` 或 `switchboard` 可对比同一模型的方向键和数字识别。网页上选择不同游戏后用「切换游戏」继续测。
+例如，用 `python3 -m gamecast play --game orbit --model qwen2.5vl:3b --ticks 6` 测鼠标操作。换成 `relay` 或 `switchboard` 可对比同一模型的方向键和数字识别。也可以用 `echo` 测试模型能否在画面变化后记住序列，用 `lander` 测试多步控制。陨石和着陆都按输入推进，以便高延迟模型稳定取得下一帧。网页上选择不同游戏后用「切换游戏」继续测。
 
 ## 指定桌面游戏
 
