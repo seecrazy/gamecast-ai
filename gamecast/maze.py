@@ -8,7 +8,8 @@ class Maze:
     height = 13
     directions = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
-    def __init__(self, seed=0):
+    def __init__(self, seed=0, *, solve=True):
+        self.solve = solve
         self.random = random.Random(seed)
         self.tick = 0
         self.round = 0
@@ -34,7 +35,7 @@ class Maze:
             self.open_cells.update(((x + dx, y + dy), cell))
             stack.append(cell)
         self.walls = {(x, y) for x in range(self.width) for y in range(self.height)} - self.open_cells
-        self.route = self._find_route()
+        self.route = self._find_route() if self.solve else deque()
 
     def _find_route(self):
         pending = deque([self.position])
@@ -64,6 +65,21 @@ class Maze:
             self.score += 1
             return f"抵达出口！已经走通 {self.score} 座迷宫。"
         return ""
+
+    def press(self, dx, dy):
+        self.tick += 1
+        if self.position == self.exit:
+            self._start_round()
+            return "restart"
+        x, y = self.position
+        target = (x + dx, y + dy)
+        if target not in self.open_cells:
+            return "wall"
+        self.position = target
+        if self.position == self.exit:
+            self.score += 1
+            return "win"
+        return "move"
 
     @property
     def body(self):

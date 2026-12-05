@@ -58,7 +58,22 @@ class SnakeGame:
         if not moves:
             self.finished = True
             return "loss"
-        nxt = max(moves, key=self._rank)
+        return self._move(max(moves, key=self._rank))
+
+    def press(self, dx, dy):
+        self.tick += 1
+        if self.finished:
+            self._reset()
+            return "restart"
+        x, y = self.body[0]
+        nxt = (x + dx, y + dy)
+        blocked = self.body if nxt == self.food else self.body[:-1]
+        if not (0 <= nxt[0] < self.width and 0 <= nxt[1] < self.height) or nxt in blocked:
+            self.finished = True
+            return "loss"
+        return self._move(nxt)
+
+    def _move(self, nxt):
         if nxt != self.food:
             self.body.pop()
             self.body.insert(0, nxt)
