@@ -10,6 +10,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from .desktop_errors import DesktopFocusLost
+
 
 DESKTOP_KEYS = frozenset(
     list("abcdefghijklmnopqrstuvwxyz0123456789")
@@ -78,6 +80,8 @@ class DesktopGame:
             message = stderr.decode(errors="replace").strip() or "macOS 游戏窗口操作失败。"
             if "隐私与安全性" in message:
                 message += f" 宿主终端或桌面助手路径：{self.helper}"
+            if "失去前台焦点" in message:
+                raise DesktopFocusLost(message)
             raise RuntimeError(message)
         return stdout
 

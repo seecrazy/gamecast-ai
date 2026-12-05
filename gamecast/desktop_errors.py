@@ -1,5 +1,5 @@
-"""Errors used by host platform game-window adapters."""
+"""Recoverable states shared by desktop targets."""
 
 
 class DesktopFocusLost(RuntimeError):
-    """The bound window remains open but cannot currently accept game input."""
+    """The game should be left untouched until its window returns to the foreground."""

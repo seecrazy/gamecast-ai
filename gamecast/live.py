@@ -8,6 +8,7 @@ from contextlib import ExitStack
 
 from .chat import ChatHub
 from .controls import BuiltinGame
+from .desktop_errors import DesktopFocusLost
 from .media import MediaOutput
 from .player import PlayerError, VisionPlayer
 from .session import printable
@@ -34,6 +35,9 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
     comment_id = rounds = failures = 0
     memory = ""
     inflight = False
+    paused = False
+    observation_epoch = 0
+    probe_at = 0.0
     speak = None
     next_action = next_request = 0.0
     request_started = action_deadline = 0.0
@@ -43,12 +47,12 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             task = exchange.get()
             if task is None or worker_stopped.is_set() or cancel.is_set():
                 return
-            image, arguments, references, started = task
+            image, arguments, references, started, epoch = task
             try:
                 result = player.decide(image, **arguments)
             except PlayerError as exc:
                 result = exc
-            results.put((result, references, started, time.monotonic()))
+            results.put((result, references, started, time.monotonic(), epoch))
 
     with ExitStack() as stack:
         if cancel.is_set():
@@ -122,11 +126,22 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             tick_started = time.monotonic()
             lines = []
             if operation and operation.done():
-                result, (image, rgb), frame_at = operation.result()
-                operation = None
-                if active_action and result is not None:
-                    report(active_action, result)
-                active_action = None
+                try:
+                    result, (image, rgb), frame_at = operation.result()
+                except DesktopFocusLost:
+                    if not paused:
+                        log("[玩家] 游戏窗口失去焦点，暂停操作。回到游戏窗口后继续。")
+                        observation_epoch += 1
+                    paused = True
+                    actionable.clear()
+                    probe_at = tick_started + 0.5
+                else:
+                    if paused:
+                        log("[玩家] 游戏窗口已回到前台，恢复操作。")
+                    paused = False
+                    if active_action and result is not None:
+                        report(active_action, result)
+                operation = active_action = None
             for platform, state in chat.statuses().items():
                 if chat_status.get(platform) != state:
                     log(f"[{platform}] {printable(state)}")
@@ -145,16 +160,18 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
                 log(f"[{comment.platform}] {printable(comment.author)}：{printable(comment.text)}")
 
             try:
-                decision, references, observed, completed = results.get_nowait()
+                decision, references, observed, completed, epoch = results.get_nowait()
             except queue.Empty:
-                if inflight and tick_started - request_started >= args.model_timeout:
+                if inflight and not paused and tick_started - request_started >= args.model_timeout:
                     raise RuntimeError("视觉模型决策超时，未发送游戏输入")
             else:
-                if completed - request_started >= args.model_timeout:
-                    raise RuntimeError("视觉模型决策超时，未发送游戏输入")
                 inflight = False
                 next_request = time.monotonic() + args.decision_interval
-                if isinstance(decision, PlayerError):
+                if epoch != observation_epoch or paused:
+                    recent_chat.extendleft(reversed(tuple(references.items())))
+                elif completed - request_started >= args.model_timeout:
+                    raise RuntimeError("视觉模型决策超时，未发送游戏输入")
+                elif isinstance(decision, PlayerError):
                     failures += 1
                     log(f"[模型] {decision}，本轮未发送操作。")
                     if failures >= 3:
@@ -206,7 +223,7 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             if speak:
                 speak.speak(" ".join(lines))
             now = time.monotonic()
-            if not actionable and active_action is None and not inflight and now >= next_action:
+            if not paused and not actionable and active_action is None and not inflight and now >= next_action:
                 if args.ticks is not None and rounds >= args.ticks:
                     break
                 if now >= next_request:
@@ -218,10 +235,10 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
                         "game": args.title, "goal": args.goal, "persona": args.persona,
                         "keys": keys, "history": list(history), "comments": comments,
                         "memory": memory, "mouse": mouse, "max_actions": 1
-                    }, references, frame_at if desktop else now))
+                    }, references, frame_at if desktop else now, observation_epoch))
                     request_started = now
                     inflight = True
-            if desktop and operation is None and not cancel.is_set():
+            if desktop and operation is None and now >= probe_at and not cancel.is_set():
                 operation = desktop.submit(desktop_operation, None)
             cancel.wait(max(0, 1 / args.fps - (time.monotonic() - tick_started)))
         # Keep the last observation on air while the final line is spoken.
