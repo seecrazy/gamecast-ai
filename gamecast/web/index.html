@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="gamecast-token" content="__GAMECAST_TOKEN__">
+  <title>GameCast AI · 直播控制台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <div><strong>GameCast AI</strong><span class="brand-subtitle">直播控制台</span></div>
+      </div>
+      <div class="connection">
+        <span id="platform" class="platform"></span>
+        <span id="connection" class="status" data-kind="idle" role="status">正在连接</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="control-bar" aria-label="会话控制">
+      <div>
+        <h1>游戏会话</h1>
+        <p id="session-description">等待连接到本机服务</p>
+      </div>
+      <div class="controls">
+        <button id="switch" class="button" type="button" disabled>切换游戏</button>
+        <button id="stop" class="button danger" type="button" disabled><span class="stop-symbol" aria-hidden="true"></span>结束会话</button>
+        <button id="start" class="button primary" type="button" disabled><span class="play-symbol" aria-hidden="true"></span>开始游戏</button>
+      </div>
+    </section>
+
+    <p class="notice" id="notice" role="status" hidden></p>
+    <p class="notice error" id="session-error" role="alert" hidden></p>
+
+    <div class="layout">
+      <div class="stage">
+        <section class="panel preview-panel" aria-labelledby="preview-title">
+          <div class="panel-heading">
+            <h2 id="preview-title">游戏画面</h2>
+            <span id="session-status" class="status" data-kind="idle">待机</span>
+          </div>
+          <div class="preview">
+            <img id="game-frame" alt="当前游戏画面" hidden>
+            <div id="preview-placeholder" class="preview-placeholder">
+              <span class="screen-symbol" aria-hidden="true"></span>
+              <strong id="preview-message">等待游戏画面</strong>
+              <span id="preview-hint">开始游戏后，这里会显示模型看到的画面。</span>
+            </div>
+          </div>
+          <div class="preview-footer">
+            <span id="source-label">当前没有游戏</span>
+            <a id="recording-link" class="link" href="/api/recording" download hidden>下载录制视频 <span aria-hidden="true">↓</span></a>
+          </div>
+        </section>
+
+        <section class="panel activity-panel" aria-labelledby="activity-title">
+          <div class="panel-heading">
+            <h2 id="activity-title">会话日志</h2>
+            <span class="secondary">模型解说、操作和弹幕</span>
+          </div>
+          <ol id="logs" tabindex="0" aria-label="会话日志记录"></ol>
+          <p id="empty-log" class="empty-log">暂无会话记录</p>
+          <form id="comment-form" class="comment-form">
+            <label class="sr-only" for="comment">给主播留言</label>
+            <input id="comment" name="comment" type="text" maxlength="500" placeholder="给 AI 主播留言" disabled required>
+            <button id="send-comment" type="submit" class="button" disabled>发送</button>
+          </form>
+        </section>
+      </div>
+
+      <aside class="panel settings-panel" aria-labelledby="settings-title">
+        <form id="config-form">
+          <div class="panel-heading settings-header">
+            <h2 id="settings-title">会话配置</h2>
+            <span id="draft-state" class="secondary"></span>
+          </div>
+          <fieldset>
+            <legend>游戏与主播</legend>
+            <label for="game">游戏</label>
+            <select id="game" name="game">
+              <option value="snake">贪吃蛇</option>
+              <option value="maze">迷宫寻路</option>
+              <option value="desktop">桌面游戏</option>
+            </select>
+            <div id="desktop-fields" class="field-group" hidden>
+              <label for="app">桌面游戏路径</label>
+              <input id="app" name="app" type="text" placeholder="输入游戏的绝对路径" spellcheck="false">
+              <label for="window">窗口标题 <span class="optional">可选</span></label>
+              <input id="window" name="window" type="text" placeholder="留空使用游戏窗口">
+            </div>
+            <label for="goal">游戏目标 <span class="optional">可选</span></label>
+            <input id="goal" name="goal" type="text" placeholder="例如：尝试完成第一关" maxlength="600">
+            <label for="persona">主播人设 <span class="optional">可选</span></label>
+            <textarea id="persona" name="persona" placeholder="例如：自然简短，遇到失误会说明原因。" rows="2" maxlength="600"></textarea>
+          </fieldset>
+
+          <fieldset>
+            <legend>视觉模型</legend>
+            <label for="backend">接口协议</label>
+            <select id="backend" name="backend">
+              <option value="ollama">Ollama</option>
+              <option value="openai">OpenAI 兼容</option>
+            </select>
+            <label for="model">模型名称</label>
+            <input id="model" name="model" type="text" placeholder="qwen2.5vl:3b" maxlength="256" required spellcheck="false">
+            <label for="model-url">服务地址 <span class="optional">可选</span></label>
+            <input id="model-url" name="model_url" type="url" placeholder="http://127.0.0.1:11434" maxlength="600" spellcheck="false">
+            <label for="api-key">API 密钥 <span class="optional">可选</span></label>
+            <input id="api-key" name="api_key" type="password" autocomplete="off" placeholder="留空不修改">
+            <button id="clear-key" class="text-button" type="button" hidden>清除已保存的密钥</button>
+          </fieldset>
+
+          <details class="broadcast">
+            <summary>直播与录制</summary>
+            <div class="details-content">
+              <label for="stream-env">推流地址环境变量</label>
+              <input id="stream-env" name="stream_env" type="text" placeholder="TWITCH_RTMP, YOUTUBE_RTMP" spellcheck="false">
+              <p class="hint">输入已在本机设置的环境变量名，以逗号或空格分隔。</p>
+              <span class="input-label">评论平台</span>
+              <div class="checkbox-grid">
+                <label><input name="chat" type="checkbox" value="local" checked> 网页</label>
+                <label><input name="chat" type="checkbox" value="twitch"> Twitch</label>
+                <label><input name="chat" type="checkbox" value="youtube"> YouTube</label>
+                <label><input name="chat" type="checkbox" value="bridge"> 自定义桥接</label>
+              </div>
+              <div class="checkbox-list">
+                <label><input id="reply" name="reply" type="checkbox"> 允许回复外部评论</label>
+                <label><input id="speak" name="speak" type="checkbox"> 在本机播放解说</label>
+                <label><input id="record" name="record" type="checkbox"> 保存 MP4 录像</label>
+              </div>
+            </div>
+          </details>
+          <div class="settings-footer">
+            <button id="save" class="button" type="submit" disabled>保存配置</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
