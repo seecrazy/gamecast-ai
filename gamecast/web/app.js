@@ -48,6 +48,11 @@ function notice(message, isError = false) {
   if (message && !isError) noticeTimer = window.setTimeout(() => notice(""), 4200);
 }
 
+function setStatus(element, message, kind) {
+  if (element.textContent !== message) element.textContent = message;
+  if (element.dataset.kind !== kind) element.dataset.kind = kind;
+}
+
 function desktopFields() {
   const desktop = fields.game.value === "desktop";
   byId("desktop-fields").hidden = !desktop;
@@ -177,17 +182,13 @@ async function renderFrame(frame) {
 function render(newState, forceConfig = false) {
   state = newState;
   const status = states[state.status] ? state.status : "idle";
-  const connection = byId("connection");
-  connection.textContent = "本机已连接";
-  connection.dataset.kind = "running";
+  setStatus(byId("connection"), "本机已连接", "running");
   byId("platform").textContent = platformName(state.platform || "");
 
   if (state.config && (forceConfig || localEdit === syncedEdit)) loadConfig(state.config, forceConfig);
   desktopFields();
   keyFields();
-  const badge = byId("session-status");
-  badge.textContent = states[status];
-  badge.dataset.kind = status;
+  setStatus(byId("session-status"), states[status], status);
   const active = gameName(state.active);
   const next = gameName(state.config);
   const ongoing = ["starting", "running", "stopping"].includes(status);
@@ -203,7 +204,7 @@ function render(newState, forceConfig = false) {
     ? "桌面游戏启动和窗口准备可能需要几秒。"
     : "开始游戏后，这里会显示模型看到的画面。";
   const error = byId("session-error");
-  error.textContent = state.error || "";
+  if (error.textContent !== (state.error || "")) error.textContent = state.error || "";
   error.hidden = !state.error;
 
   renderFrame(Number(state.frame) || 0);
@@ -228,8 +229,7 @@ async function poll() {
   } catch {
     if (version === requestVersion && !busy) {
       online = false;
-      byId("connection").textContent = "本机服务未连接";
-      byId("connection").dataset.kind = "failed";
+      setStatus(byId("connection"), "本机服务未连接", "failed");
       updateControls();
     }
   } finally {

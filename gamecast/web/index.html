@@ -43,7 +43,7 @@
         <section class="panel preview-panel" aria-labelledby="preview-title">
           <div class="panel-heading">
             <h2 id="preview-title">游戏画面</h2>
-            <span id="session-status" class="status" data-kind="idle">待机</span>
+            <span id="session-status" class="status" data-kind="idle" role="status">待机</span>
           </div>
           <div class="preview">
             <img id="game-frame" alt="当前游戏画面" hidden>
@@ -90,14 +90,14 @@
             </select>
             <div id="desktop-fields" class="field-group" hidden>
               <label for="app">桌面游戏路径</label>
-              <input id="app" name="app" type="text" placeholder="输入游戏的绝对路径" spellcheck="false">
+              <input id="app" name="app" type="text" maxlength="4096" placeholder="输入游戏的绝对路径" spellcheck="false">
               <label for="window">窗口标题 <span class="optional">可选</span></label>
-              <input id="window" name="window" type="text" placeholder="留空使用游戏窗口">
+              <input id="window" name="window" type="text" maxlength="256" placeholder="留空使用游戏窗口">
             </div>
             <label for="goal">游戏目标 <span class="optional">可选</span></label>
-            <input id="goal" name="goal" type="text" placeholder="例如：尝试完成第一关" maxlength="600">
+            <input id="goal" name="goal" type="text" placeholder="例如：尝试完成第一关" maxlength="1200">
             <label for="persona">主播人设 <span class="optional">可选</span></label>
-            <textarea id="persona" name="persona" placeholder="例如：自然简短，遇到失误会说明原因。" rows="2" maxlength="600"></textarea>
+            <textarea id="persona" name="persona" placeholder="例如：自然简短，遇到失误会说明原因。" rows="2" maxlength="1200"></textarea>
           </fieldset>
 
           <fieldset>
@@ -110,10 +110,10 @@
             <label for="model">模型名称</label>
             <input id="model" name="model" type="text" placeholder="qwen2.5vl:3b" maxlength="256" required spellcheck="false">
             <label for="model-url">服务地址 <span class="optional">可选</span></label>
-            <input id="model-url" name="model_url" type="url" placeholder="http://127.0.0.1:11434" maxlength="600" spellcheck="false">
+            <input id="model-url" name="model_url" type="url" placeholder="http://127.0.0.1:11434" maxlength="2048" spellcheck="false">
             <label for="api-key">API 密钥 <span class="optional">可选</span></label>
-            <input id="api-key" name="api_key" type="password" autocomplete="off" placeholder="留空不修改">
-            <button id="clear-key" class="text-button" type="button" hidden>清除已保存的密钥</button>
+            <input id="api-key" name="api_key" type="password" maxlength="2048" autocomplete="off" placeholder="留空不修改">
+            <button id="clear-key" class="text-button" type="button" hidden>清除控制台密钥</button>
           </fieldset>
 
           <details class="broadcast">
