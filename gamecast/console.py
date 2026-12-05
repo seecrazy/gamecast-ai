@@ -45,6 +45,7 @@ def validated_patch(patch):
                 raise ValueError(f"字段 {key} 不能含空白")
             if key == "api_key" and not value.isascii():
                 raise ValueError("API Key 需要 ASCII 字符")
+            value.encode("utf-8")
             checked[key] = value.strip()
         elif key in FLAGS:
             if type(value) is not bool:
@@ -71,8 +72,14 @@ class Console:
         self.system = platform.system()
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.RLock()
+        initial_url = os.environ.get("GAMECAST_MODEL_URL", "")
+        if initial_url:
+            try:
+                VisionPlayer("ollama", "validation", initial_url)
+            except (ValueError, RuntimeError):
+                initial_url = ""
         self.config = dict(backend="ollama", model=os.environ.get("GAMECAST_MODEL", ""),
-                           model_url=os.environ.get("GAMECAST_MODEL_URL", ""),
+                           model_url=initial_url,
                            api_key="", game="snake", app="", window="", goal="", persona=PERSONA,
                            record=False, speak=False, chat=["local"], reply=False, stream_env=[])
         self.status = "idle"
@@ -146,7 +153,10 @@ class Console:
 
     def configure(self, patch):
         with self.lock:
-            self.config = {**self.config, **validated_patch(patch)}
+            updated = {**self.config, **validated_patch(patch)}
+            if updated["model_url"]:
+                VisionPlayer(updated["backend"], updated["model"] or "validation", updated["model_url"])
+            self.config = updated
 
     def start(self, patch, *, switch=False):
         with self.lock:
@@ -174,14 +184,18 @@ class Console:
         self.worker.start()
 
     def _run(self, args, streams, cancel, inbox):
-        failure = None
-        try:
-            live.run(args, streams, cancel=cancel, on_log=self._log, on_frame=self._frame, browser_chat=inbox)
-        except (OSError, RuntimeError, ValueError) as exc:
-            failure = str(exc)
+        def redact(message):
             for secret in [args.model_key, *streams]:
                 if secret:
-                    failure = failure.replace(secret, "[已隐藏]")
+                    message = message.replace(secret, "[已隐藏]")
+            return message
+
+        failure = None
+        try:
+            live.run(args, streams, cancel=cancel, on_log=lambda message: self._log(redact(message)),
+                     on_frame=self._frame, browser_chat=inbox)
+        except (OSError, RuntimeError, ValueError) as exc:
+            failure = redact(str(exc)) or "游戏会话异常结束"
         except Exception:
             failure = "游戏会话异常结束"
         with self.lock:
