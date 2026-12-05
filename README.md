@@ -1,32 +1,47 @@
-# GameCast AI · 自主游戏主播
+# GameCast AI · 视觉模型游戏主播
 
-指定一个内置游戏，主播会启动对局、自主选择动作并解说。默认只在本机运行。通过同一个入口可以录制节目、同时推送到多个直播间、查看评论和自动回复。
+GameCast 启动指定游戏，以截图作为视觉语言模型的输入。模型根据当前画面、近期动作、目标和弹幕决定下一步，也生成中文解说和回评。动作通过游戏的方向键或桌面窗口的键鼠入口执行；下一轮送入操作后的画面。模型出错时暂停动作，连续失败后结束会话。
 
-## 本机试玩
+## 先跑一场本地视觉游戏
 
-在仓库根目录使用 Python 3.9 或更高版本。终端试玩仅依赖标准库。
-
-```sh
-python3 -m gamecast list
-python3 -m gamecast play --game snake
-python3 -m gamecast play --game maze --ticks 100
-```
-
-按 Ctrl+C 停止。媒体输出需要 PATH 中可执行的 FFmpeg。平台凭据通过环境变量传入。各阶段的实施记录见 [进度](docs/PROGRESS.md)、[设计](docs/DESIGN.md) 与 [交接](docs/HANDOFF.md)。
-
-在终端中可看到棋盘、局数、得分和最近评论。贪吃蛇会比较可用空间和通往食物的距离，迷宫玩家会搜索到出口的最短路线。向终端输入一行文字并回车，即可模拟观众提问。管道运行时输出逐行日志：
+需要 Python 3.9+ 和一个已运行的视觉模型服务。以下示例使用安装 Ollama 后可下载的 Qwen2.5-VL 3B。服务通常由 Ollama 应用启动，也可用 `ollama serve` 单独启动。
 
 ```sh
-echo '主播，现在多少分？' | python3 -m gamecast play --game snake --ticks 12
-python3 -m gamecast play --game maze --speak
+ollama pull qwen2.5vl:3b
+python3 -m gamecast play --game maze --model qwen2.5vl:3b --ticks 10 --speak
 ```
+
+内置目标有 `snake` 和 `maze`，可用 `python3 -m gamecast list` 查看。两者只在模型发出方向键时推进。输入一行评论并回车，可观察主播结合画面的回复。视觉模式的 `--ticks` 计算有效模型决策轮数。若只想离线检查媒体和弹幕，可运行 `python3 -m gamecast play --game snake --demo-rules --ticks 16`，此模式使用旧版规则玩家。[Ollama 视觉接口](https://docs.ollama.com/capabilities/vision) · [Qwen2.5-VL 模型](https://ollama.com/library/qwen2.5vl)
+
+## 启动 macOS 桌面游戏
+
+需要 macOS 14+、Apple Command Line Tools 以及屏幕录制和辅助功能权限。助手首次运行时会编译，下面的命令输出助手路径和权限结果。按系统设置提示授权终端或显示的助手后重新检查。
+
+```sh
+python3 -m gamecast desktop-check
+python3 -m gamecast play --app '/Applications/你的游戏.app' \
+  --model qwen2.5vl:3b --goal '开始单人模式，尝试完成第一关' --speak
+```
+
+GameCast 自动打开指定应用，选取其前台窗口，可用 `--window` 匹配窗口标题。会话只捕获选定窗口；切换前台或游戏窗口消失会停止。当前动作包括限时单键、移动鼠标、左右键点击和等待。Mac 适配覆盖能够接受这些输入并可捕获窗口的游戏，玩法是否能完成取决于模型识别、操作支持和推理延迟。高反应速度、组合输入、手柄、受保护窗口及需要多进程切换的游戏仍需单独适配。节目音轨目前收录主播语音，游戏原声尚未接入。
+
+## 模型、主持人格与会话记忆
+
+```sh
+python3 -m gamecast play --game snake --backend openai \
+  --model YOUR_VISION_MODEL --model-url http://127.0.0.1:8080/v1 \
+  --persona '我是阿岚，轻松简短，遇到失误会讲清原因。' \
+  --record recordings/vision.mp4
+```
+
+`--backend openai` 使用支持图片消息的 Chat Completions 服务，例如本机 llama.cpp。可用 `GAMECAST_MODEL`、`GAMECAST_MODEL_URL` 设置模型和地址。需要认证时将令牌写入进程环境变量 `GAMECAST_MODEL_API_KEY`。远程端点须使用 HTTPS，截图和与当局相关的评论将发给该端点。本地 Ollama 的默认地址是 `http://127.0.0.1:11434`。主播会在会话内保留有限动作历史和模型生成的进度记忆，退出后清空。桌面模式用 `--action-ttl` 约束观察到执行的最长延迟。[llama.cpp 多模态接口](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md)
 
 ## 录制与多平台开播
 
 支持 macOS 和 Linux。录制和推流需要含 libx264、AAC 的 FFmpeg，以及 macOS 的 say 中文语音 Tingting 或 Linux 的 eSpeak 中文语音。可将 `--speak` 用于本机监听。节目编码为 640×360、30 fps 的 H.264 和 48 kHz 单声道 AAC；`--fps` 控制游戏每秒推进多少步。
 
 ```sh
-python3 -m gamecast play --game snake --ticks 120 --record recordings/snake.mp4
+python3 -m gamecast play --game snake --model qwen2.5vl:3b --ticks 10 --record recordings/snake.mp4
 ffplay recordings/snake.mp4
 ```
 
@@ -35,7 +50,7 @@ ffplay recordings/snake.mp4
 ```zsh
 read -rs 'ROOM_A?第一个直播间的完整推流地址：' && export ROOM_A
 read -rs 'ROOM_B?第二个直播间的完整推流地址：' && export ROOM_B
-python3 -m gamecast play --game maze --stream-env ROOM_A --stream-env ROOM_B
+python3 -m gamecast play --game maze --model qwen2.5vl:3b --stream-env ROOM_A --stream-env ROOM_B
 ```
 
 可在同一条命令中增加 `--record recordings/live.mp4`，文件名须尚未使用。每个目的地独立编码，单路输出失败会按序号报告，其余直播间和录像可继续。所有音视频输出均失败时程序会返回错误。完整地址会传给本机编码器，避免在共享主机公开进程参数。开播后从观众端确认画面和声音，再启用平台回评。
@@ -50,23 +65,13 @@ python3 -m gamecast play --game maze --stream-env ROOM_A --stream-env ROOM_B
 | 其他提供兼容 RTMP(S) 入口的平台 | 使用该账号获准的完整地址 | 通过单房间 JSON Lines 桥接该平台的 SDK | 按平台的直播权限与编码要求验证 |
 
 ```sh
-python3 -m gamecast play --game snake --chat twitch --chat youtube
-python3 -m gamecast play --game snake --stream-env ROOM_A --chat twitch --reply
+python3 -m gamecast play --game snake --model qwen2.5vl:3b --chat twitch --chat youtube
+python3 -m gamecast play --game snake --model qwen2.5vl:3b --stream-env ROOM_A --chat twitch --reply
 ```
 
 对于其他平台，可使用本机受信任的 SDK 进程，通过双向 JSON Lines 收评与回发。协议、配置和可运行示例见 [弹幕桥接指南](docs/BRIDGE.md)。
 
 第一条命令只读两个直播间的评论。第二条会将生成的回答排入 Twitch 发送队列。每个平台最多每三秒接受一条回复，繁忙时会跳过部分评论。YouTube 从加入后的新消息开始；令牌失效或配额错误会显示在状态行。重新授权后重启会话。协议和授权详见 [Twitch IRC](https://dev.twitch.tv/docs/chat/irc/)、[YouTube 消息列表](https://developers.google.com/youtube/data/reference/rest/v3/liveChatMessages/list) 和 [YouTube 发言](https://developers.google.com/youtube/data/reference/rest/v3/liveChatMessages/insert)。
-
-## 解说方式
-
-默认主播按游戏事件解说，可回答游戏名、局数、比分和走法。若本机已经运行 Ollama 并安装了中文模型，可以启用生成式解说：
-
-```sh
-python3 -m gamecast play --game maze --model YOUR_LOCAL_MODEL --speak
-```
-
-模型接收游戏事实和需要回复的评论，通过回环地址调用。模型出错时自动使用内置解说。游戏决策由可复现的搜索策略完成。语音正在播放时可能跳过新的解说，以免音轨持续堆积。[Ollama Chat API](https://docs.ollama.com/api/chat)
 
 ## 开发验证
 
@@ -74,4 +79,4 @@ python3 -m gamecast play --game maze --model YOUR_LOCAL_MODEL --speak
 python3 -m unittest discover -s tests -v
 ```
 
-开发交班见 [HANDOFF](docs/HANDOFF.md)。真实平台开播需要直播账号，已验证的环境和范围见 [测试记录](docs/TESTING.md)。
+架构、交班与验收资料见 [设计](docs/DESIGN.md)、[进度](docs/PROGRESS.md)、[交接](docs/HANDOFF.md)、[独立评审](docs/REVIEW.md) 和 [测试记录](docs/TESTING.md)。

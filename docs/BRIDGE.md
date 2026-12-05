@@ -43,6 +43,6 @@ for line in sys.stdin:
 chmod +x /tmp/gamecast-demo-bridge.py
 export GAMECAST_CHAT_BRIDGE=/tmp/gamecast-demo-bridge.py
 export DEMO_REPLY_FILE="$(mktemp)"
-python3 -m gamecast play --chat bridge --reply --ticks 24 --fps 8
+python3 -m gamecast play --demo-rules --chat bridge --reply --ticks 24 --fps 8
 cat "$DEMO_REPLY_FILE"
 ```
