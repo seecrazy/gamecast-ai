@@ -115,6 +115,18 @@ class VisionTests(unittest.TestCase):
             with self.subTest(game=game):
                 self.check_preset(game, action, result, keys, mouse)
 
+    def test_genre_expansion_applies_controls_and_observes_new_pixels(self):
+        cases = (
+            ("drift", "space", "wave cleared; 1/8", ("left", "right", "space")),
+            ("lander", "space", "height 19, speed 3, fuel 4", ("up", "space")),
+            ("circuit", "1", "module 1 rotated; 7 rotations left", ("1", "2", "3", "space")),
+            ("echo", "space", "sequence hidden; enter digits from left to right", ("1", "2", "3", "4", "space")),
+            ("garden", "1", "zone 1 watered; 5 water left", ("1", "2", "3", "space")),
+        )
+        for game, control, result, keys in cases:
+            with self.subTest(game=game):
+                self.check_preset(game, key(control), result, keys)
+
     def check_preset(self, game, action, action_result, keys, mouse=False):
         def respond(payload, turn):
             return 200, decision([action] if turn == 1 else [])

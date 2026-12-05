@@ -70,11 +70,14 @@ class CliTests(unittest.TestCase):
     def test_catalog(self):
         result = cli("list")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual({s.split()[0] for s in result.stdout.splitlines()},
-                         {"snake", "maze", "relay", "orbit", "switchboard"})
+        rows = result.stdout.splitlines()
+        self.assertEqual(len(rows), 10)
+        self.assertEqual({row.split()[0] for row in rows},
+                         {"snake", "maze", "relay", "orbit", "switchboard",
+                          "drift", "lander", "circuit", "echo", "garden"})
 
     def test_new_presets_require_vision_instead_of_legacy_rules(self):
-        for game in ("relay", "orbit", "switchboard"):
+        for game in ("relay", "orbit", "switchboard", "drift", "lander", "circuit", "echo", "garden"):
             with self.subTest(game=game):
                 result = cli("play", "--demo-rules", "--game", game, "--ticks", "1")
                 self.assertEqual(result.returncode, 2)

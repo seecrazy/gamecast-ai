@@ -85,6 +85,10 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(state["games"], titles)
         self.assertEqual(set(state["game_goals"]), set(titles))
         self.assertTrue(all(goal.strip() for goal in state["game_goals"].values()))
+        groups = state["game_groups"]
+        self.assertTrue(groups)
+        self.assertTrue(all(groups.values()))
+        self.assertCountEqual([game for group in groups.values() for game in group], titles.keys())
 
     def test_console_request_boundaries(self):
         with control_server() as client:
