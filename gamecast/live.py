@@ -189,7 +189,7 @@ def run(args, streams):
                     exchange.put_nowait((image, {
                         "game": args.title, "goal": args.goal, "persona": args.persona,
                         "keys": keys, "history": list(history), "comments": comments,
-                        "memory": memory, "mouse": mouse, "max_actions": 1 if desktop else 4
+                        "memory": memory, "mouse": mouse, "max_actions": 1
                     }, references, frame_at if desktop else now))
                     request_started = now
                     inflight = True
