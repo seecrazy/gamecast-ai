@@ -89,8 +89,12 @@ class Circuit:
             for port in ports:
                 canvas.box(*strokes[port], color)
             canvas.circle(x, y, 13, color)
-            canvas.box(x - 13, 261, 26, 32, CELL)
-            canvas.number(index + 1, x - 6, 267, 4, WHITE)
+            canvas.box(x - 58, y - 49, 26, 32, CELL)
+            canvas.number(index + 1, x - 51, y - 43, 4, WHITE)
+        for index in (0, 1):
+            if 1 in tiles[index] and 3 in tiles[index + 1]:
+                x = 246 + index * 144
+                canvas.box(x, 173, 4, 14, GREEN if powered[index + 1] else BLUE)
         return canvas.finish()
 
 
