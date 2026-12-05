@@ -43,3 +43,7 @@
 - 保留默认视觉玩家的 CLI，新增本地 Web 控制台入口。控制台负责模型和游戏配置、独占会话、换游戏、日志及预览。
 - windows_desktop 负责 Windows 游戏窗口；windows_media 负责 Windows 编码、语音及兼容问题；console_ui 负责浏览器界面。主 agent 负责控制服务及集成。
 - 按主机分别记录实际验收。当前开发仓库位于 macOS。
+
+- Windows 桌面适配、窗口失焦信号及键鼠专项测试已提交 `4f5621f`、`2a6be73`。Win32 调用在本机以替身验证。
+- Windows 语音、运行时兼容及跨平台 FFmpeg 链路已提交 `e3df690`、`d3ae441`。同一媒体链路在 macOS 完成录像和双推流。
+- 控制台前端提交 `3de8ebf`。主 agent 通过本机 Chrome 真实操作默认游戏流程，以 Qwen3-VL-2B 验证配置、开始、看图、提交评论、切换游戏、停止和下载录像。尚无 Windows 真机验收环境。
