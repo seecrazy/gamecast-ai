@@ -58,8 +58,9 @@ def render_rgb(game):
 class _Destination:
     """Own the encoder and both loopback inputs on one background thread."""
 
-    def __init__(self, label, ffmpeg, fps, output):
+    def __init__(self, label, ffmpeg, fps, output, warning):
         self.label = label
+        self.warning = warning
         self.frames = queue.Queue(maxsize=32)
         self.closing = threading.Event()
         self.aborted = threading.Event()
@@ -95,7 +96,11 @@ class _Destination:
                 self.close_encoder()
         except (OSError, RuntimeError):
             self.failed.set()
-            print(f"{self.label} 输出失败，请检查连接、编码器和输出路径。", file=sys.stderr, flush=True)
+            message = f"{self.label} 输出失败，请检查连接、编码器和输出路径。"
+            if self.warning:
+                self.warning(message)
+            else:
+                print(message, file=sys.stderr, flush=True)
         finally:
             while not self.frames.empty():
                 self.frames.get_nowait()
@@ -182,11 +187,12 @@ class _Destination:
 
 
 class MediaOutput:
-    def __init__(self, fps, record=None, targets=(), lang="zh"):
+    def __init__(self, fps, record=None, targets=(), lang="zh", *, warning=None):
         self.fps = fps
         self.record = record
         self.targets = tuple(targets)
         self.lang = lang
+        self.warning = warning
         self.sinks = []
         self.voice = None
         self.utterance = None
@@ -213,7 +219,7 @@ class MediaOutput:
         self.voice = ThreadPoolExecutor(max_workers=1, thread_name_prefix="narration")
         try:
             for label, output in outputs:
-                self.sinks.append(_Destination(label, self.ffmpeg, self.fps, output))
+                self.sinks.append(_Destination(label, self.ffmpeg, self.fps, output, self.warning))
         except BaseException:
             self._close()
             raise

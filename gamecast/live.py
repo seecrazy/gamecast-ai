@@ -86,7 +86,7 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
         if args.record or streams:
             if args.record:
                 args.record.parent.mkdir(parents=True, exist_ok=True)
-            media = stack.enter_context(MediaOutput(args.fps, record=args.record, targets=streams))
+            media = stack.enter_context(MediaOutput(args.fps, record=args.record, targets=streams, warning=on_log))
 
         def apply(action):
             kind = action["type"]
