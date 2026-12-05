@@ -13,7 +13,15 @@ from .player import PlayerError, VisionPlayer
 from .session import printable
 
 
-def run(args, streams):
+def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=None):
+    cancel = cancel if cancel is not None else threading.Event()
+
+    def log(text):
+        if on_log:
+            on_log(text)
+        else:
+            print(text, flush=True)
+
     player = VisionPlayer(args.backend, args.model, args.model_url,
                           api_key=args.model_key, timeout=args.model_timeout)
     history = deque(maxlen=12)
@@ -42,6 +50,8 @@ def run(args, streams):
             results.put((result, references, started, time.monotonic()))
 
     with ExitStack() as stack:
+        if cancel.is_set():
+            return
         if args.app:
             from .desktop import DESKTOP_KEYS, DesktopGame
             game = stack.enter_context(DesktopGame(args.app, window_title=args.window))
@@ -56,7 +66,8 @@ def run(args, streams):
         active_action = None
         desktop = stack.enter_context(ThreadPoolExecutor(max_workers=1, thread_name_prefix="game-window")) if args.app else None
 
-        chat = ChatHub(args.chat, auto_reply=args.reply)
+        platforms = [name for name in args.chat if browser_chat is None or name != "local"]
+        chat = ChatHub(platforms, auto_reply=args.reply)
         stack.callback(chat.close)
         chat.start()
         if args.speak:
@@ -90,7 +101,7 @@ def run(args, streams):
 
         def report(action, result):
             history.append({"action": action, "result": result})
-            print(f"[操作] {action} → {result}", flush=True)
+            log(f"[操作] {action} → {result}")
 
         def stop_worker():
             try:
@@ -100,8 +111,8 @@ def run(args, streams):
 
         threading.Thread(target=inference, name="vision-player", daemon=True).start()
         stack.callback(stop_worker)
-        print(f"[玩家] {args.title} · {args.backend} · {args.model}", flush=True)
-        while True:
+        log(f"[玩家] {args.title} · {args.backend} · {args.model}")
+        while not cancel.is_set():
             tick_started = time.monotonic()
             lines = []
             if operation and operation.done():
@@ -112,13 +123,20 @@ def run(args, streams):
                     active_action = None
             for platform, state in chat.statuses().items():
                 if chat_status.get(platform) != state:
-                    print(f"[{platform}] {printable(state)}", flush=True)
+                    log(f"[{platform}] {printable(state)}")
                     chat_status[platform] = state
-            for comment in chat.poll():
+            comments = chat.poll()
+            if browser_chat is not None:
+                for _ in range(16):
+                    try:
+                        comments.append(browser_chat.get_nowait())
+                    except queue.Empty:
+                        break
+            for comment in comments:
                 comment_id += 1
                 rid = str(comment_id)
                 recent_chat.append((rid, comment))
-                print(f"[{comment.platform}] {printable(comment.author)}：{printable(comment.text)}", flush=True)
+                log(f"[{comment.platform}] {printable(comment.author)}：{printable(comment.text)}")
 
             try:
                 decision, references, observed, completed = results.get_nowait()
@@ -132,7 +150,7 @@ def run(args, streams):
                 next_request = time.monotonic() + args.decision_interval
                 if isinstance(decision, PlayerError):
                     failures += 1
-                    print(f"[模型] {decision}，本轮未发送操作。", flush=True)
+                    log(f"[模型] {decision}，本轮未发送操作。")
                     if failures >= 3:
                         raise RuntimeError("连续三轮没有有效模型决策")
                 else:
@@ -144,10 +162,10 @@ def run(args, streams):
                         action_deadline = observed + args.action_ttl
                     else:
                         history.append({"result": "observation expired; inputs skipped"})
-                        print("[玩家] 观察已过期，本轮操作已跳过。", flush=True)
+                        log("[玩家] 观察已过期，本轮操作已跳过。")
                     if decision.commentary:
                         text = printable(decision.commentary)
-                        print(f"[解说] {text}", flush=True)
+                        log(f"[解说] {text}")
                         lines.append(text)
                     for reply in decision.replies:
                         comment = references.get(reply["id"])
@@ -155,15 +173,15 @@ def run(args, streams):
                             continue
                         text = printable(reply["text"])
                         if comment.platform == "local":
-                            print(f"[回复/local] @{printable(comment.author)} {text}", flush=True)
+                            log(f"[回复/local] @{printable(comment.author)} {text}")
                         elif chat.reply(comment, text):
-                            print(f"[回复已入队/{comment.platform}] @{printable(comment.author)} {text}", flush=True)
+                            log(f"[回复已入队/{comment.platform}] @{printable(comment.author)} {text}")
 
             now = time.monotonic()
             if desktop and actionable and now > action_deadline:
                 actionable.clear()
                 history.append({"result": "observation expired; remaining inputs skipped"})
-            if actionable and operation is None and now >= next_action:
+            if actionable and operation is None and now >= next_action and not cancel.is_set():
                 action = actionable.popleft()
                 if action["type"] == "wait":
                     next_action = now + action["duration_ms"] / 1000
@@ -175,6 +193,8 @@ def run(args, streams):
                     report(action, apply(action))
                     image, rgb = game.capture()
                     frame_at = time.monotonic()
+            if on_frame:
+                on_frame(image)
             if media:
                 media.write_rgb(rgb, " ".join(lines))
             if speak:
@@ -195,15 +215,16 @@ def run(args, streams):
                     }, references, frame_at if desktop else now))
                     request_started = now
                     inflight = True
-            if desktop and operation is None:
+            if desktop and operation is None and not cancel.is_set():
                 operation = desktop.submit(desktop_operation, None)
-            time.sleep(max(0, 1 / args.fps - (time.monotonic() - tick_started)))
+            cancel.wait(max(0, 1 / args.fps - (time.monotonic() - tick_started)))
         # Keep the last observation on air while the final line is spoken.
         audio_deadline = time.monotonic() + 8
         while (media and media.speaking or speak and speak.speaking) and time.monotonic() < audio_deadline:
-            time.sleep(1 / args.fps)
+            if cancel.wait(1 / args.fps):
+                break
             if media:
                 media.write_rgb(rgb)
             if speak:
                 speak.speak("")
-    print(f"{args.title}结束，共 {rounds} 轮模型决策。", flush=True)
+    log(f"{args.title}结束，共 {rounds} 轮模型决策。")
