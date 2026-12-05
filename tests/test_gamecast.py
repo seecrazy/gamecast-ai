@@ -2,6 +2,7 @@ import io
 import json
 import os
 from pathlib import Path
+import queue
 import shutil
 import socket
 import subprocess
@@ -13,18 +14,23 @@ import unittest
 from unittest.mock import patch
 
 from gamecast import chat
+from gamecast.bridge import _Records, _windows_bridge
 from gamecast.game import SnakeGame
 from gamecast.maze import Maze
 from gamecast.host import LocalHost
 
 
 ROOT = Path(__file__).resolve().parents[1]
+VOICE_PROGRAMS = ("powershell.exe",) if os.name == "nt" else ("say", "espeak-ng", "espeak")
+HAS_MEDIA = (shutil.which("ffmpeg") and shutil.which("ffprobe")
+             and any(shutil.which(program) for program in VOICE_PROGRAMS))
 
 
 def cli(*args, stdin="", env=None):
     return subprocess.run([sys.executable, "-m", "gamecast", *args], cwd=ROOT,
-                          input=stdin, text=True, capture_output=True,
-                          timeout=30, env=env)
+                          input=stdin, encoding="utf-8", capture_output=True,
+                          timeout=30, env=dict(os.environ if env is None else env,
+                                               PYTHONIOENCODING="utf-8"))
 
 
 class GameTests(unittest.TestCase):
@@ -75,6 +81,7 @@ class CliTests(unittest.TestCase):
             self.assertIn("[解说]", result.stdout)
             self.assertIn("5 步", result.stdout)
 
+    @unittest.skipIf(os.name == "nt", "该 CLI 用例使用 POSIX shebang 脚本")
     def test_bridge_routes_comment_and_reply_through_child_process(self):
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp, "room bridge.py")
@@ -144,6 +151,41 @@ class HostTests(unittest.TestCase):
 
 
 class ChatTests(unittest.TestCase):
+    def test_blocking_pipe_bridge_roundtrip_and_shutdown(self):
+        script = """
+import json, sys
+print(json.dumps(dict(id="m42", author="Alice", text="你好")), flush=True)
+reply = json.loads(sys.stdin.buffer.readline())
+print(json.dumps(dict(id="m43", author="Bridge", text=reply["text"])), flush=True)
+sys.stdin.buffer.read()
+"""
+        stop = threading.Event()
+        incoming, outgoing = queue.Queue(), queue.Queue()
+        with subprocess.Popen([sys.executable, "-u", "-c", script],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
+            def take():
+                try:
+                    return outgoing.get_nowait()
+                except queue.Empty:
+                    return None
+
+            worker = threading.Thread(target=_windows_bridge,
+                                      args=(proc, stop, take, _Records(incoming.put)), daemon=True)
+            worker.start()
+            try:
+                comment = incoming.get(timeout=3)
+                self.assertEqual(comment, chat.Comment("bridge", "Alice", "你好", "m42"))
+                outgoing.put((comment, "马上开播"))
+                self.assertEqual(incoming.get(timeout=3),
+                                 chat.Comment("bridge", "Bridge", "马上开播", "m43"))
+            finally:
+                stop.set()
+                worker.join(timeout=3)
+                if proc.poll() is None:
+                    proc.kill()
+            self.assertFalse(worker.is_alive())
+            self.assertIsNotNone(proc.poll())
+
     def test_irc_own_messages_and_other_channels_ignored(self):
         line = "@id=m1 :viewer!v@h PRIVMSG #room :hello"
         self.assertEqual(chat.parse_twitch(line, "room", "bot"),
@@ -223,8 +265,7 @@ class ChatTests(unittest.TestCase):
                 hub.close()
 
 
-@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe") and
-                     any(shutil.which(p) for p in ("say", "espeak-ng", "espeak")), "需要 FFmpeg、FFprobe 和语音引擎")
+@unittest.skipUnless(HAS_MEDIA, "需要 FFmpeg、FFprobe 和语音引擎")
 class MediaTests(unittest.TestCase):
     def test_failed_stream_leaves_recording_running(self):
         with tempfile.TemporaryDirectory() as tmp, socket.socket() as unavailable:

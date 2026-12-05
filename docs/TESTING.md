@@ -76,3 +76,9 @@ Twitch 与 YouTube 的真实频道需要直播授权、聊天凭据和远端观�
 | macOS 桌面 | 复编 Swift 助手并运行 `desktop-check`，屏幕录制和辅助功能均为 False。权限错误发生在启动应用之前 |
 
 贪吃蛇使用 seed 1，媒体输入为每秒 8 帧。录制与推流已验证真实模型等待期间保持节目输出。单次选择的玩法是否合理、游戏是否通关及连续解说体验取决于模型。公网直播账号及第三方桌面游戏仍待实机联调。模型权重见 [Qwen3-VL-2B-Instruct-GGUF](https://huggingface.co/ggml-org/Qwen3-VL-2B-Instruct-GGUF)。
+
+## Windows 兼容性改版验证
+
+FFmpeg 录制和推流改为 RGB 与 PCM 两条回环 TCP 输入，Windows、macOS 和 Linux 共用该传输。在 macOS arm64 上通过实际 FFmpeg 同时录制 MP4 并向两个本地 RTMP 端推送。三份输出均有 H.264 与 AAC，时长分别为 4.500、4.522、4.522 秒。媒体自动化同时覆盖推流失败隔离、全部推流失败与真实音轨解码。
+
+Windows 桥使用跨平台的阻塞子进程管道读写线程。它的中文 UTF-8 往返、关联消息和进程终止路径已通过真实子进程测试。依赖 POSIX shebang 的两条 CLI 桥测试只在 POSIX 执行。Windows 的媒体用例使用可用的 FFmpeg 与 Windows PowerShell 语音。当前未在 Windows 真机执行，Windows 系统语音、真实游戏窗口采集与输入仍需专项验收。

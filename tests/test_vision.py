@@ -6,7 +6,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -15,7 +14,7 @@ import time
 import unittest
 import zlib
 
-from tests.test_gamecast import cli
+from tests.test_gamecast import HAS_MEDIA, cli
 
 
 PLAYER_COLOR = bytes((158, 247, 211))
@@ -158,6 +157,7 @@ class VisionTests(unittest.TestCase):
         self.assertTrue(all(not context["history"] for context, _ in observations))
         self.assertEqual(len({image for _, image in observations}), 1)
 
+    @unittest.skipIf(os.name == "nt", "该 CLI 用例使用 POSIX shebang 脚本")
     def test_match_reply_to_bridge_message_id(self):
         with tempfile.TemporaryDirectory() as directory:
             bridge = Path(directory, "bridge.py")
@@ -194,9 +194,7 @@ class VisionTests(unittest.TestCase):
                              {"id": "m73", "author": "Bob", "text": "回给 Bob"})
 
 
-    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe") and
-                         any(shutil.which(p) for p in ("say", "espeak-ng", "espeak")),
-                         "需要 FFmpeg、FFprobe 和语音引擎")
+    @unittest.skipUnless(HAS_MEDIA, "需要 FFmpeg、FFprobe 和语音引擎")
     def test_recording_continues_during_inference_and_finishes_final_speech(self):
         def respond(payload, turn):
             time.sleep(0.8)
