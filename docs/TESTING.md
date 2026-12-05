@@ -2,7 +2,27 @@
 
 2026-12-04，独立测试 agent 在 macOS arm64、Python 3.9.2、FFmpeg 9.0.2、系统 say 环境执行。运行目录为仓库根目录。
 
-## 自动化测试
+## 2026-12-05 视觉游戏模式
+
+执行环境是 macOS arm64、Python 3.9.2、FFmpeg 9.0.2 与系统 say。测试使用本机 HTTP 模型替身，并从正常 CLI 入口运行游戏。
+
+```sh
+python3 -m unittest tests.test_vision -v
+python3 -m unittest discover -v
+```
+
+| 场景 | 检查 |
+| --- | --- |
+| 视觉闭环 | OpenAI-compatible 驱动贪吃蛇，Ollama 驱动迷宫。解码 HTTP 请求中的两张 PNG，根据像素确认模型指定的方向产生了位移。第二轮收到第一轮的动作结果与记忆。 |
+| 模型异常 | HTTP 503 和含有合法与非法动作的混合决策都不能改变游戏。连续三轮出错后 CLI 返回非零，三次请求图像一致。 |
+| 观众消息 ID | 在同一房间提供 Alice 与 Bob 的评论，模型按本轮编号选择 Bob。桥接进程收到绑定 Bob 原始平台 ID 的回复。 |
+| 录制和语音收尾 | 模型替身延迟 0.8 秒并在最后一轮解说。FFprobe 测得输出时长超过推理等待时间，FFmpeg 解码的音频样本峰值大于 256。 |
+
+本轮全量 20 项通过。旧版录制音频的回归窗口从 2 秒延长到 4 秒，以容纳系统语音引擎冷启动。
+
+桌面真实录屏和键鼠控制依赖 macOS 屏幕录制及辅助功能授权。以下旧版规则演示案例仍作为媒体和聊天的离线回归。真实模型的操作效果与真实平台的观众体验需按实际联调记录核对。
+
+## 2026-12-04 规则演示回归
 
 ```sh
 python3 -m unittest discover -v
@@ -36,7 +56,7 @@ ffmpeg -listen 1 -i rtmp://127.0.0.1:19352/live/demo -c copy b.flv
 
 ```sh
 DEST_A=rtmp://127.0.0.1:19351/live/demo DEST_B=rtmp://127.0.0.1:19352/live/demo \
-  python3 -m gamecast play --game snake --ticks 24 --fps 8 \
+  python3 -m gamecast play --demo-rules --game snake --ticks 24 --fps 8 \
   --record local.mp4 --stream-env DEST_A --stream-env DEST_B
 ```
 

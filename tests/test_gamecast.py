@@ -68,7 +68,7 @@ class CliTests(unittest.TestCase):
 
     def test_both_games_reply_to_local_viewer(self):
         for game in ("snake", "maze"):
-            result = cli("play", "--game", game, "--ticks", "5", "--fps", "20", stdin="当前多少分？\n")
+            result = cli("play", "--demo-rules", "--game", game, "--ticks", "5", "--fps", "20", stdin="当前多少分？\n")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("当前多少分", result.stdout)
             self.assertIn("[回复/local]", result.stdout)
@@ -87,7 +87,7 @@ class CliTests(unittest.TestCase):
                 "sys.stdin.read()\n")
             script.chmod(0o700)
             env = dict(os.environ, GAMECAST_CHAT_BRIDGE=str(script), REPLY_FILE=str(reply_file))
-            result = cli("play", "--game", "maze", "--chat", "bridge", "--reply",
+            result = cli("play", "--demo-rules", "--game", "maze", "--chat", "bridge", "--reply",
                          "--ticks", "16", "--fps", "10", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("score?", result.stdout)
@@ -97,7 +97,7 @@ class CliTests(unittest.TestCase):
 
     def test_stream_configuration_redaction(self):
         env = dict(os.environ, GAMECAST_BAD_URL="https://example.invalid/secret-marker")
-        result = cli("play", "--ticks", "1", "--stream-env", "GAMECAST_BAD_URL", env=env)
+        result = cli("play", "--demo-rules", "--ticks", "1", "--stream-env", "GAMECAST_BAD_URL", env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("secret-marker", result.stdout + result.stderr)
 
@@ -105,7 +105,7 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "saved.mp4")
             path.write_bytes(b"keep")
-            result = cli("play", "--record", str(path), "--ticks", "1")
+            result = cli("play", "--demo-rules", "--record", str(path), "--ticks", "1")
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(path.read_bytes(), b"keep")
 
@@ -232,7 +232,7 @@ class MediaTests(unittest.TestCase):
             port = unavailable.getsockname()[1]
             env = dict(os.environ, UNAVAILABLE=f"rtmp://127.0.0.1:{port}/live/dummy-key")
             path = Path(tmp, "healthy.mp4")
-            result = cli("play", "--stream-env", "UNAVAILABLE", "--record", str(path),
+            result = cli("play", "--demo-rules", "--stream-env", "UNAVAILABLE", "--record", str(path),
                          "--ticks", "20", "--fps", "10", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("20 步", result.stdout)
@@ -247,7 +247,7 @@ class MediaTests(unittest.TestCase):
             unavailable.bind(("127.0.0.1", 0))
             port = unavailable.getsockname()[1]
             env = dict(os.environ, UNAVAILABLE=f"rtmp://127.0.0.1:{port}/live/dummy-key")
-            result = cli("play", "--stream-env", "UNAVAILABLE", "--ticks", "10", "--fps", "8", env=env)
+            result = cli("play", "--demo-rules", "--stream-env", "UNAVAILABLE", "--ticks", "10", "--fps", "8", env=env)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("失败", result.stderr)
             self.assertNotIn("dummy-key", result.stderr + result.stdout)
@@ -255,12 +255,12 @@ class MediaTests(unittest.TestCase):
     def test_real_mp4_has_moving_video_and_audible_audio(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "live.mp4")
-            result = cli("play", "--game", "maze", "--record", str(path), "--ticks", "16", "--fps", "8")
+            result = cli("play", "--demo-rules", "--game", "maze", "--record", str(path), "--ticks", "32", "--fps", "8")
             self.assertEqual(result.returncode, 0, result.stderr)
             info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams",
                                                        "-show_format", "-of", "json", str(path)]))
             self.assertEqual({s["codec_name"] for s in info["streams"]}, {"aac", "h264"})
-            self.assertAlmostEqual(float(info["format"]["duration"]), 2.0, delta=0.35)
+            self.assertAlmostEqual(float(info["format"]["duration"]), 4.0, delta=0.35)
             pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a",
                                            "-f", "s16le", "-"])
             self.assertGreater(len(set(pcm)), 8)
