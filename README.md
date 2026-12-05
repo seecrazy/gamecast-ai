@@ -29,17 +29,31 @@ python3 -m gamecast play --game maze --model qwen2.5vl:3b --ticks 10 --speak
 
 内置目标有 `snake` 和 `maze`，可用 `python3 -m gamecast list` 查看。两者只在模型发出方向键时推进。输入一行评论并回车，可观察主播结合画面的回复。视觉模式的 `--ticks` 计算有效模型决策轮数。若只想离线检查媒体和弹幕，可运行 `python3 -m gamecast play --game snake --demo-rules --ticks 16`，此模式使用旧版规则玩家。[Ollama 视觉接口](https://docs.ollama.com/capabilities/vision) · [Qwen2.5-VL 模型](https://ollama.com/library/qwen2.5vl)
 
-## 启动 macOS 桌面游戏
+## 指定桌面游戏
 
-需要 macOS 14+、Apple Command Line Tools 以及屏幕录制和辅助功能权限。助手首次运行时会编译，下面的命令输出助手路径和权限结果。按系统设置提示授权终端或显示的助手后重新检查。
+| 主机 | 可选游戏 | 准备 |
+| --- | --- | --- |
+| Windows 10/11 | 窗口化 `.exe` 和内置游戏 | Windows 10 1607 以上、可交互登录的桌面、Python 和 Pillow |
+| macOS 14+ | `.app` 和内置游戏 | Apple Command Line Tools、屏幕录制及辅助功能权限 |
+| Linux | 内置游戏 | Python 和浏览器 |
 
-```sh
-python3 -m gamecast desktop-check
-python3 -m gamecast play --app '/Applications/你的游戏.app' \
-  --model qwen2.5vl:3b --goal '开始单人模式，尝试完成第一关' --speak
+Windows PowerShell 中运行：
+
+```powershell
+py -3 -m pip install -r requirements-windows.txt
+py -3 -m gamecast desktop-check
+py -3 -m gamecast web
 ```
 
-GameCast 自动打开指定应用，选取其前台窗口，可用 `--window` 匹配窗口标题。会话只捕获选定窗口；切换前台、移动或缩放游戏窗口、关闭窗口都会结束会话。当前动作包括限时单键、移动鼠标、左右键点击和等待。Mac 适配覆盖能够接受这些输入并可捕获窗口的游戏，玩法是否能完成取决于模型识别、操作支持和推理延迟。高反应速度、组合输入、手柄、受保护窗口及需要多进程切换的游戏仍需单独适配。节目音轨目前收录主播语音，游戏原声尚未接入。
+在网页里选「桌面游戏」，填写实际游戏程序的完整路径，例如 `C:\Games\Example.exe`。也可以使用 CLI：
+
+```powershell
+py -3 -m gamecast play --app "C:\Games\Example.exe" --model qwen2.5vl:3b --goal "开始单人模式"
+```
+
+macOS 上用 `python3 -m gamecast desktop-check` 查看助手路径和权限状态。授权终端或显示的助手后，在网页填游戏的 `.app` 路径，例如 `/Applications/你的游戏.app`。
+
+可填写窗口标题以匹配启动后的窗口。切到浏览器时，AI 会暂停桌面输入；返回原游戏窗口后恢复。移动或缩放绑定窗口、游戏退出，都需要重新开始。Windows 使用窗口截图和定向消息输入，适合接受这些消息的窗口化游戏。使用 Raw Input、DirectInput、手柄、受保护窗口或多进程启动器的游戏需要单独适配与验证。节目音轨目前使用主播语音，游戏原声尚未接入。[Pillow 窗口截图](https://pillow.readthedocs.io/en/stable/reference/ImageGrab.html) · [Win32 输入消息](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew)
 
 ## 模型、主持人格与会话记忆
 
@@ -54,7 +68,7 @@ python3 -m gamecast play --game snake --backend openai \
 
 ## 录制与多平台开播
 
-支持 macOS 和 Linux。录制和推流需要含 libx264、AAC 的 FFmpeg，以及 macOS 的 say 中文语音 Tingting 或 Linux 的 eSpeak 中文语音。可将 `--speak` 用于本机监听。节目编码为 640×360、30 fps 的 H.264 和 48 kHz 单声道 AAC；`--fps` 控制游戏每秒推进多少步。
+录制和推流需要在 PATH 中安装支持 libx264、AAC 和 RTMP(S) 的 FFmpeg。Windows 使用内置 Windows PowerShell 的 System.Speech，可安装中文系统语音。macOS 使用 say 的 Tingting，Linux 使用 eSpeak 中文语音。网页可勾选保存录像或本机播放解说。节目编码为 640×360、30 fps 的 H.264 和 48 kHz 单声道 AAC。CLI 的 `--fps` 控制游戏画面采样节拍。[FFmpeg 的 Windows 构建](https://ffmpeg.org/download.html#build-windows)
 
 ```sh
 python3 -m gamecast play --game snake --model qwen2.5vl:3b --ticks 10 --record recordings/snake.mp4
