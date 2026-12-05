@@ -41,8 +41,28 @@ def setting(key):
     return value
 
 
+def _local_windows(stop, publish):
+    number = 0
+    truncated = False
+    # This CLI reader is a daemon. The Web console provides its own input queue.
+    while not stop.is_set():
+        line = sys.stdin.readline(4096)
+        if not line or stop.is_set():
+            return
+        complete = line.endswith("\n") or len(line) < 4096
+        if not truncated:
+            text = clean(line, 500)
+            if text:
+                number += 1
+                publish(Comment("local", "viewer", text, str(number)))
+        truncated = not complete
+
+
 def local(stop, publish, take, status):
     status("ready")
+    if os.name == "nt":
+        _local_windows(stop, publish)
+        return
     fd = sys.stdin.fileno()
     pending = b""
     number = 0

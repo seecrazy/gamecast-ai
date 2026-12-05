@@ -1,8 +1,9 @@
-"""RGB rendering and synchronized PCM narration for FFmpeg on POSIX."""
+"""RGB rendering and synchronized PCM narration for FFmpeg."""
 import os
 import queue
 import selectors
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -11,6 +12,8 @@ import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from .voice import windows_speech
 
 WIDTH, HEIGHT, RATE = 640, 360, 48000
 DIGITS = ("111101101101111", "010110010010111", "111001111100111",
@@ -53,7 +56,7 @@ def render_rgb(game):
 
 
 class _Destination:
-    """Own the encoder and both input pipes on one background thread."""
+    """Own the encoder and both loopback inputs on one background thread."""
 
     def __init__(self, label, ffmpeg, fps, output):
         self.label = label
@@ -98,55 +101,76 @@ class _Destination:
                 self.frames.get_nowait()
 
     def open(self, ffmpeg, fps, output):
+        self.inputs = []
         args = [ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-n"]
-        read_audio, write_audio = os.pipe()
         input_flags = ["-thread_queue_size", "16", "-probesize", "32", "-analyzeduration", "0"]
-        args += [*input_flags, "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size",
-                 f"{WIDTH}x{HEIGHT}", "-framerate", str(fps), "-i", "pipe:0",
-                 *input_flags, "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", f"pipe:{read_audio}"]
         encoding = ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset",
                     "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-r", "30",
-                    "-g", "60", "-c:a", "aac", "-ar", "48000", "-b:a", "96k"]
-        args += encoding + output
+                    "-g", "60", "-c:a", "aac", "-ar", str(RATE), "-b:a", "96k"]
         try:
-            self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                                         stderr=subprocess.DEVNULL, pass_fds=(read_audio,), bufsize=0)
+            for fmt in (["-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", f"{WIDTH}x{HEIGHT}",
+                         "-framerate", str(fps)], ["-f", "s16le", "-ar", str(RATE), "-ac", "1"]):
+                listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                self.inputs.append((listener, False))
+                listener.bind(("127.0.0.1", 0))
+                listener.listen(1)
+                listener.setblocking(False)
+                args += input_flags + fmt + ["-i", f"tcp://127.0.0.1:{listener.getsockname()[1]}"]
+            self.proc = subprocess.Popen(args + encoding + output, stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except BaseException:
-            os.close(write_audio)
+            self.close_inputs()
             raise
-        finally:
-            os.close(read_audio)
-        self.audio_fd = write_audio
-        os.set_blocking(write_audio, False)
-        os.set_blocking(self.proc.stdin.fileno(), False)
 
     def write(self, video, audio):
-        # Both inputs must keep moving when the encoder or network applies backpressure.
+        # FFmpeg opens video first. Feed each input as its connection arrives.
         deadline = time.monotonic() + 10
         with selectors.DefaultSelector() as selector:
-            for fd, data in ((self.audio_fd, audio), (self.proc.stdin.fileno(), video)):
-                selector.register(fd, selectors.EVENT_WRITE, memoryview(data))
+            for index, ((channel, connected), frame) in enumerate(zip(self.inputs, (video, audio))):
+                event = selectors.EVENT_WRITE if connected else selectors.EVENT_READ
+                selector.register(channel, event, (index, memoryview(frame), connected))
             while selector.get_map():
                 if self.aborted.is_set() or self.proc.poll() is not None:
                     raise RuntimeError("FFmpeg 已停止，请检查输出路径或直播地址")
                 if time.monotonic() >= deadline:
                     raise RuntimeError("等待 FFmpeg 写入超时，请检查推流连接")
                 for key, _ in selector.select(.25):
+                    index, data, connected = key.data
+                    channel = key.fileobj
+                    if not connected:
+                        try:
+                            stream, _ = channel.accept()
+                        except BlockingIOError:
+                            continue
+                        self.inputs[index] = (stream, True)
+                        selector.unregister(channel)
+                        channel.close()
+                        stream.setblocking(False)
+                        selector.register(stream, selectors.EVENT_WRITE, (index, data, True))
+                        continue
                     try:
-                        count = os.write(key.fd, key.data)
+                        count = channel.send(data)
                     except BlockingIOError:
                         continue
-                    except BrokenPipeError:
-                        raise RuntimeError("FFmpeg 管道已关闭，请检查输出设置") from None
-                    remaining = key.data[count:]
+                    if count == 0:
+                        raise RuntimeError("FFmpeg 输入已关闭")
+                    remaining = data[count:]
                     if remaining:
-                        selector.modify(key.fd, selectors.EVENT_WRITE, remaining)
+                        selector.modify(channel, selectors.EVENT_WRITE, (index, remaining, True))
                     else:
-                        selector.unregister(key.fd)
+                        selector.unregister(channel)
+
+    def close_inputs(self):
+        for channel, connected in self.inputs:
+            if connected:
+                try:
+                    channel.shutdown(socket.SHUT_WR)
+                except OSError:
+                    pass
+            channel.close()
 
     def close_encoder(self):
-        os.close(self.audio_fd)
-        self.proc.stdin.close()
+        self.close_inputs()
         try:
             code = self.proc.wait(timeout=6)
         except subprocess.TimeoutExpired:
@@ -177,8 +201,9 @@ class MediaOutput:
         self.ffmpeg = shutil.which("ffmpeg")
         self.say = shutil.which("say")
         self.espeak = shutil.which("espeak-ng") or shutil.which("espeak")
-        if not self.ffmpeg or not (self.say or self.espeak):
-            raise RuntimeError("录制和推流需要 FFmpeg 及 say 或 espeak-ng")
+        self.powershell = shutil.which("powershell.exe") if os.name == "nt" else None
+        if not self.ffmpeg or not (self.say or self.espeak or self.powershell):
+            raise RuntimeError("录制和推流需要 FFmpeg 及系统语音（say、espeak-ng 或 Windows PowerShell）")
         outputs = []
         if self.record:
             outputs.append(("录制", ["-movflags", "+faststart", "-f", "mp4",
@@ -194,9 +219,9 @@ class MediaOutput:
             raise
         return self
 
-    def _voice_command(self, args, input_bytes=None):
+    def _voice_command(self, args, input_bytes=None, *, env=None):
         with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL) as child:
+                              stderr=subprocess.DEVNULL, env=env) as child:
             deadline = time.monotonic() + 10
             while not self.voice_stop.is_set() and time.monotonic() < deadline:
                 try:
@@ -214,13 +239,16 @@ class MediaOutput:
     def _speech(self, line):
         with tempfile.TemporaryDirectory() as directory:
             wav = os.path.join(directory, "speech.wav")
-            if self.say:
+            env = None
+            if self.powershell:
+                args, env = windows_speech(self.powershell, self.lang, wav)
+            elif self.say:
                 args = [self.say, "-v", "Samantha" if self.lang == "en" else "Tingting",
                         "-o", wav, "--file-format=WAVE", "--data-format=LEI16@48000", "-f", "-"]
             else:
                 args = [self.espeak, "-v", "en" if self.lang == "en" else "zh", "-w", wav, "--stdin"]
             try:
-                self._voice_command(args, line[:240].encode())
+                self._voice_command(args, line[:240].encode(), env=env)
                 if self.say:
                     with wave.open(wav, "rb") as stream:
                         return stream.readframes(stream.getnframes())
