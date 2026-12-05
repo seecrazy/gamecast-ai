@@ -83,11 +83,8 @@
           <fieldset>
             <legend>游戏与主播</legend>
             <label for="game">游戏</label>
-            <select id="game" name="game">
-              <option value="snake">贪吃蛇</option>
-              <option value="maze">迷宫寻路</option>
-              <option value="desktop">桌面游戏</option>
-            </select>
+            <select id="game" name="game" aria-describedby="game-guide"></select>
+            <p id="game-guide" class="secondary" hidden></p>
             <div id="desktop-fields" class="field-group" hidden>
               <label for="app">桌面游戏路径</label>
               <input id="app" name="app" type="text" maxlength="4096" placeholder="输入游戏的绝对路径" spellcheck="false">

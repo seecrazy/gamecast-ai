@@ -3,10 +3,20 @@ import os
 import re
 from urllib.parse import urlsplit
 
-GAMES = {"snake": "贪吃蛇", "maze": "迷宫寻路"}
+GAMES = {
+    "snake": "贪吃蛇",
+    "maze": "迷宫寻路",
+    "relay": "信标接力",
+    "orbit": "星标点击",
+    "switchboard": "数字中继",
+}
+RULE_DEMOS = ("snake", "maze")
 GOALS = {
     "snake": "用方向键让浅绿色的蛇头吃橙色食物，避开边界和绿色蛇身。",
     "maze": "用方向键移动浅绿色方块，通过深色通道走到橙色出口，避开灰色墙。",
+    "relay": "用方向键移动浅绿色机器人，依次到达金色信标。",
+    "orbit": "用鼠标左键点击当前画面中亮绿色的目标。每次命中后重新观察画面。",
+    "switchboard": "观察画面中的大号数字，按下对应的数字键。每次答对后重新观察。",
 }
 DESKTOP_GOAL = "观察窗口，识别游戏和控制方式，完成当前关卡。"
 PERSONA = "一个自称小游的中文主播，表达自然简短，愿意承认操作失误。"

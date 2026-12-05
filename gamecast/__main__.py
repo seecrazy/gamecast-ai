@@ -6,7 +6,7 @@ import signal
 import subprocess
 import sys
 from pathlib import Path
-from .settings import DESKTOP_GOAL, GAMES, GOALS, PERSONA, model_url, stream_urls
+from .settings import DESKTOP_GOAL, GAMES, GOALS, PERSONA, RULE_DEMOS, model_url, stream_urls
 
 
 def positive(value):
@@ -82,8 +82,8 @@ def main(argv=None):
     args.game = args.game or "snake"
     if args.window and not args.app:
         parser.error("--window 需要 --app")
-    if args.app and args.demo_rules:
-        parser.error("--app 需要视觉模型")
+    if args.demo_rules and (args.app or args.game not in RULE_DEMOS):
+        parser.error("--demo-rules 仅支持 snake 和 maze，其余游戏需要视觉模型")
     args.title = args.app.stem if args.app else GAMES[args.game]
     args.goal = args.goal or (DESKTOP_GOAL if args.app else GOALS[args.game])
     if not args.demo_rules:

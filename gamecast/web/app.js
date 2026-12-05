@@ -9,7 +9,8 @@ const states = {
   idle: "待机", starting: "正在启动", running: "进行中",
   stopping: "正在结束", failed: "会话失败", finished: "已结束",
 };
-const games = { snake: "贪吃蛇", maze: "迷宫寻路", desktop: "桌面游戏" };
+let games = { desktop: "桌面游戏" };
+let catalogSignature = "";
 
 let state = null;
 let online = false;
@@ -53,7 +54,21 @@ function setStatus(element, message, kind) {
   if (element.dataset.kind !== kind) element.dataset.kind = kind;
 }
 
+function renderCatalog(catalog) {
+  if (!catalog) return;
+  const signature = JSON.stringify(catalog);
+  if (signature === catalogSignature) return;
+  catalogSignature = signature;
+  const selected = fields.game.value;
+  games = {...catalog, desktop: "桌面游戏"};
+  fields.game.replaceChildren(...Object.entries(games).map(([id, name]) => new Option(name, id)));
+  if (selected in games) fields.game.value = selected;
+}
+
 function desktopFields() {
+  const guide = state?.game_goals?.[fields.game.value];
+  byId("game-guide").textContent = guide || "";
+  byId("game-guide").hidden = !guide;
   const desktop = fields.game.value === "desktop";
   byId("desktop-fields").hidden = !desktop;
   fields.app.required = desktop;
@@ -147,7 +162,8 @@ function updateControls() {
   byId("stop").disabled = unavailable || !(running || status === "starting" || state?.pending_switch);
   byId("switch").disabled = unavailable || !running;
   byId("save").disabled = unavailable || transitional;
-  fields.game.querySelector('option[value="desktop"]').disabled = platformName(state?.platform || "") === "Linux";
+  const desktopOption = fields.game.querySelector('option[value="desktop"]');
+  if (desktopOption) desktopOption.disabled = platformName(state?.platform || "") === "Linux";
   byId("comment").disabled = unavailable || !running;
   byId("send-comment").disabled = unavailable || !running;
   byId("draft-state").textContent = localEdit === syncedEdit ? "" : "配置未保存";
@@ -181,6 +197,7 @@ async function renderFrame(frame) {
 
 function render(newState, forceConfig = false) {
   state = newState;
+  renderCatalog(state.games);
   const status = states[state.status] ? state.status : "idle";
   setStatus(byId("connection"), "本机已连接", "running");
   byId("platform").textContent = platformName(state.platform || "");
