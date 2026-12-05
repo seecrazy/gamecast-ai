@@ -27,9 +27,10 @@ SYSTEM = """你是正在亲自玩游戏、同时用中文解说的主播。根�
 actions 最多 4 个，按顺序执行。动作格式如下，字段必须精确：
 {"type":"key","key":"允许的键名","duration_ms":100}
 {"type":"click","button":"left","x":0.50,"y":0.50}
+{"type":"move","x":0.50,"y":0.50}
 {"type":"wait","duration_ms":100}
 按键和等待时长均为 20~1000 的整数毫秒。坐标相对当前截图左上角，范围 0~1。
-只用 allowed_keys 中的键，只有 mouse=true 才能点击。commentary 是一句中文，最多 160 字；
+只用 allowed_keys 中的键，只有 mouse=true 才能点击或移动鼠标。button 可为 left 或 right。commentary 是一句中文，最多 160 字；
 replies 是最多 3 个 {"id":"观众消息标识","text":"中文回复"}，只回复当前观众列表里的消息；
 memory 是给下轮自己的简短进度笔记，最多 320 字。没有需要回复的观众时填 []。"""
 
@@ -60,9 +61,12 @@ def validate(result, keys, ids, mouse=True):
                 fields.add("key")
             duration = action.get("duration_ms")
             require(set(action) == fields and type(duration) is int and 20 <= duration <= 1000, "duration_ms")
-        elif kind == "click":
-            require(mouse and set(action) == {"type", "x", "y", "button"}
-                    and action["button"] == "left", "click")
+        elif kind in ("click", "move"):
+            fields = {"type", "x", "y"}
+            if kind == "click":
+                require(action.get("button") in ("left", "right"), "button")
+                fields.add("button")
+            require(mouse and set(action) == fields, "mouse action")
             for axis in ("x", "y"):
                 value = action[axis]
                 require(type(value) in (int, float) and 0 <= value <= 1, axis)
@@ -81,6 +85,29 @@ def validate(result, keys, ids, mouse=True):
     return Decision(actions, commentary, replies, memory)
 
 
+def decision_schema(keys, ids, mouse):
+    def record(**fields):
+        return {"type": "object", "properties": fields, "required": list(fields),
+                "additionalProperties": False}
+
+    def array(items, limit):
+        return {"type": "array", "items": items, "maxItems": limit}
+
+    duration = {"type": "integer", "minimum": 20, "maximum": 1000}
+    actions = [record(type={"const": "wait"}, duration_ms=duration)]
+    if keys:
+        actions.insert(0, record(type={"const": "key"}, key={"enum": keys}, duration_ms=duration))
+    if mouse:
+        coordinate = {"type": "number", "minimum": 0, "maximum": 1}
+        actions.extend([record(type={"const": "click"}, button={"enum": ["left", "right"]},
+                               x=coordinate, y=coordinate),
+                        record(type={"const": "move"}, x=coordinate, y=coordinate)])
+    text = {"type": "string", "maxLength": 160}
+    reply = record(id={"enum": ids} if ids else {"type": "string"}, text=text)
+    return record(actions=array({"anyOf": actions}, 4), commentary=text,
+                  replies=array(reply, 3 if ids else 0), memory={"type": "string", "maxLength": 320})
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -96,6 +123,7 @@ class VisionPlayer:
         if not model or not math.isfinite(timeout) or timeout <= 0:
             raise PlayerError("模型名和请求时限不能为空")
         self.provider = provider
+        self.local = url.hostname in ("127.0.0.1", "localhost", "::1")
         self.model = model
         self.timeout = timeout
         self.api_key = api_key
@@ -128,14 +156,19 @@ class VisionPlayer:
         encoded = base64.b64encode(image).decode("ascii")
         system = {"role": "system", "content": SYSTEM}
         payload = {"model": self.model, "stream": False}
+        ids = [item["id"] for item in audience]
+        schema = decision_schema(keys, ids, mouse)
         if self.provider == "ollama":
             user = {"role": "user", "content": prompt, "images": [encoded]}
-            payload.update(format="json", options={"temperature": 0.2, "num_predict": 768})
+            payload.update(format=schema, options={"temperature": 0.2, "num_predict": 768})
         else:
             user = {"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}}]}
-            payload.update(response_format={"type": "json_object"}, max_tokens=768)
+            fmt = {"type": "json_object"}
+            if self.local:
+                fmt = {"type": "json_schema", "json_schema": {"name": "game_turn", "schema": schema}}
+            payload.update(response_format=fmt, max_tokens=768)
         payload["messages"] = [system, user]
         headers = {"Content-Type": "application/json"}
         if self.api_key:
@@ -155,4 +188,4 @@ class VisionPlayer:
             raise PlayerError(f"无法连接视觉模型 ({type(error).__name__})") from None
         except (KeyError, IndexError, ValueError, TypeError, RecursionError):
             raise PlayerError("视觉模型未返回完整的 JSON 决策") from None
-        return validate(raw, keys, [item["id"] for item in audience], mouse)
+        return validate(raw, keys, ids, mouse)
