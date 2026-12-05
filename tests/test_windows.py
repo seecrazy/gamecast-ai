@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from gamecast.desktop_errors import DesktopFocusLost
 from gamecast.windows import WM_KEYDOWN, WM_KEYUP, WINDOWS_KEYS, WindowsGame
 
 
@@ -44,7 +45,7 @@ class WindowsGameTests(unittest.TestCase):
 
     def test_focus_and_geometry_changes_block_new_inputs(self):
         self.api.GetForegroundWindow.return_value = 999
-        with self.assertRaisesRegex(RuntimeError, "焦点"):
+        with self.assertRaisesRegex(DesktopFocusLost, "焦点"):
             self.game.act("left")
         self.api.GetForegroundWindow.return_value = 127
         self.api.geometry.return_value = (20, 50, 1024, 768, 144)

@@ -11,6 +11,7 @@ import threading
 import time
 from contextlib import contextmanager
 
+from .desktop_errors import DesktopFocusLost
 from .media import HEIGHT, WIDTH
 
 
@@ -212,7 +213,7 @@ class WindowsGame:
         if not self.hwnd or self.process.poll() is not None or self.api.owner(self.hwnd)[0] != self.process.pid:
             raise RuntimeError("绑定的 Windows 游戏进程或窗口已关闭。")
         if self.api.GetForegroundWindow() != self.hwnd or self.api.IsIconic(self.hwnd):
-            raise RuntimeError("Windows 游戏已失去前台焦点，停止发送输入。")
+            raise DesktopFocusLost("Windows 游戏已失去前台焦点，已暂停发送输入。")
         geometry = self.api.geometry(self.hwnd)
         if geometry != self.initial_geometry:
             raise RuntimeError("Windows 游戏窗口尺寸、位置或 DPI 已变化，请重新开始会话。")
