@@ -276,16 +276,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self._trusted():
             return
         console = self.server.controller
-        if self.path == "/api/state":
+        route = self.path.partition("?")[0]
+        if route == "/api/state":
             self._json(200, console.state())
-        elif self.path == "/api/frame":
+        elif route == "/api/frame":
             with console.lock:
                 frame = console.preview
             if frame:
                 self._bytes(200, "image/jpeg" if frame.startswith(b"\xff\xd8") else "image/png", frame)
             else:
                 self._json(404, {"error": "暂无游戏画面"})
-        elif self.path == "/api/recording":
+        elif route == "/api/recording":
             with console.lock:
                 path = console.recording
             try:
@@ -298,14 +299,14 @@ class Handler(BaseHTTPRequestHandler):
                 with file:
                     self._send(200, "video/mp4", os.fstat(file.fileno()).st_size)
                     shutil.copyfileobj(file, self.wfile)
-        elif self.path in ("/", "/style.css", "/app.js"):
+        elif route in ("/", "/style.css", "/app.js"):
             name, kind = {
                 "/": ("index.html", "text/html"),
                 "/style.css": ("style.css", "text/css"),
                 "/app.js": ("app.js", "text/javascript"),
-            }[self.path]
+            }[route]
             data = (WEB / name).read_bytes()
-            if self.path == "/":
+            if route == "/":
                 data = data.replace(b"__GAMECAST_TOKEN__", console.token.encode())
             self._bytes(200, kind + "; charset=utf-8", data)
         else:
