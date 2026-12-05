@@ -12,17 +12,25 @@ class Speaker:
             if program:
                 self.command = [program] + options
                 self.process = None
+                self.next_line = ""
                 return
         raise ValueError("--speak 需要安装 say、espeak-ng 或 espeak")
 
     def speak(self, text):
-        if not text or self.process and self.process.poll() is None:
+        if text:
+            self.next_line = text
+        if not self.next_line or self.process and self.process.poll() is None:
             return
+        text, self.next_line = self.next_line, ""
         with tempfile.TemporaryFile() as script:
             script.write(text.encode("utf-8"))
             script.seek(0)
             self.process = subprocess.Popen(self.command, stdin=script,
                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    @property
+    def speaking(self):
+        return bool(self.next_line or self.process and self.process.poll() is None)
 
     def close(self):
         if self.process and self.process.poll() is None:

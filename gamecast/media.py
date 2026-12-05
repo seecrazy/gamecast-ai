@@ -166,6 +166,7 @@ class MediaOutput:
         self.sinks = []
         self.voice = None
         self.utterance = None
+        self.next_line = ""
         self.voice_stop = threading.Event()
         self.pending_audio = b""
         self.frames = 0
@@ -240,8 +241,11 @@ class MediaOutput:
         if self.utterance is not None and self.utterance.done():
             self.pending_audio = self.utterance.result()
             self.utterance = None
-        if not self.pending_audio and self.utterance is None and text:
-            self.utterance = self.voice.submit(self._speech, text)
+        if text:
+            self.next_line = text
+        if not self.pending_audio and self.utterance is None and self.next_line:
+            self.utterance = self.voice.submit(self._speech, self.next_line)
+            self.next_line = ""
         end = (self.frames + 1) * RATE // self.fps
         size = 2 * (end - self.frames * RATE // self.fps)
         audio = self.pending_audio[:size].ljust(size, b"\0")
@@ -251,6 +255,10 @@ class MediaOutput:
         for sink in self.sinks:
             sink.submit(packet)
         self._check()
+
+    @property
+    def speaking(self):
+        return bool(self.pending_audio or self.utterance or self.next_line)
 
     def _check(self):
         if self.sinks and all(sink.failed.is_set() or sink.aborted.is_set() for sink in self.sinks):

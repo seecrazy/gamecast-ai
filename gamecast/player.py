@@ -3,6 +3,7 @@ import base64
 import json
 import math
 from dataclasses import dataclass
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -46,11 +47,11 @@ def line(value, limit, label):
     return value.strip()
 
 
-def validate(result, keys, ids, mouse=True):
+def validate(result, keys, ids, mouse=True, max_actions=4):
     require(isinstance(result, dict) and set(result) ==
             {"actions", "commentary", "replies", "memory"}, "decision")
     actions = result["actions"]
-    require(isinstance(actions, list) and len(actions) <= 4, "actions")
+    require(isinstance(actions, list) and len(actions) <= max_actions, "actions")
     for action in actions:
         require(isinstance(action, dict), "action")
         kind = action.get("type")
@@ -85,7 +86,7 @@ def validate(result, keys, ids, mouse=True):
     return Decision(actions, commentary, replies, memory)
 
 
-def decision_schema(keys, ids, mouse):
+def decision_schema(keys, ids, mouse, max_actions):
     def record(**fields):
         return {"type": "object", "properties": fields, "required": list(fields),
                 "additionalProperties": False}
@@ -104,7 +105,7 @@ def decision_schema(keys, ids, mouse):
                         record(type={"const": "move"}, x=coordinate, y=coordinate)])
     text = {"type": "string", "maxLength": 160}
     reply = record(id={"enum": ids} if ids else {"type": "string"}, text=text)
-    return record(actions=array({"anyOf": actions}, 4), commentary=text,
+    return record(actions=array({"anyOf": actions}, max_actions), commentary=text,
                   replies=array(reply, 3 if ids else 0), memory={"type": "string", "maxLength": 320})
 
 
@@ -139,7 +140,7 @@ class VisionPlayer:
             raise PlayerError("不支持的视觉模型协议")
         self.http = build_opener(NoRedirect())
 
-    def decide(self, image, *, game, goal, persona, keys, history, comments, memory="", mouse=True):
+    def decide(self, image, *, game, goal, persona, keys, history, comments, memory="", mouse=True, max_actions=4):
         if not image or len(image) > 8 * 1024 * 1024:
             raise PlayerError("模型截图为空或过大")
         if image.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -151,13 +152,13 @@ class VisionPlayer:
         keys = sorted(set(keys))
         audience = list(comments)[-12:]
         context = dict(game=game, goal=goal, persona=persona, allowed_keys=keys,
-                       mouse=mouse, history=list(history)[-8:], comments=audience, memory=memory)
+                       mouse=mouse, max_actions=max_actions, history=list(history)[-8:], comments=audience, memory=memory)
         prompt = json.dumps(context, ensure_ascii=False)
         encoded = base64.b64encode(image).decode("ascii")
-        system = {"role": "system", "content": SYSTEM}
+        system = {"role": "system", "content": SYSTEM.replace("actions 最多 4 个", f"actions 最多 {max_actions} 个")}
         payload = {"model": self.model, "stream": False}
         ids = [item["id"] for item in audience]
-        schema = decision_schema(keys, ids, mouse)
+        schema = decision_schema(keys, ids, mouse, max_actions)
         if self.provider == "ollama":
             user = {"role": "user", "content": prompt, "images": [encoded]}
             payload.update(format=schema, options={"temperature": 0.2, "num_predict": 768})
@@ -184,8 +185,8 @@ class VisionPlayer:
             raw = json.loads(message["content"])
         except HTTPError as error:
             raise PlayerError(f"模型请求失败，HTTP {error.code}") from None
-        except (URLError, OSError) as error:
+        except (HTTPException, URLError, OSError) as error:
             raise PlayerError(f"无法连接视觉模型 ({type(error).__name__})") from None
         except (KeyError, IndexError, ValueError, TypeError, RecursionError):
             raise PlayerError("视觉模型未返回完整的 JSON 决策") from None
-        return validate(raw, keys, ids, mouse)
+        return validate(raw, keys, ids, mouse, max_actions)

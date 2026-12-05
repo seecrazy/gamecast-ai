@@ -175,7 +175,7 @@ def run(args, streams):
                     frame_at = time.monotonic()
             if media:
                 media.write_rgb(rgb, " ".join(lines))
-            if speak and lines:
+            if speak:
                 speak.speak(" ".join(lines))
             now = time.monotonic()
             if not actionable and active_action is None and not inflight and now >= next_action:
@@ -189,11 +189,19 @@ def run(args, streams):
                     exchange.put_nowait((image, {
                         "game": args.title, "goal": args.goal, "persona": args.persona,
                         "keys": keys, "history": list(history), "comments": comments,
-                        "memory": memory, "mouse": mouse
+                        "memory": memory, "mouse": mouse, "max_actions": 1 if desktop else 4
                     }, references, frame_at if desktop else now))
                     request_started = now
                     inflight = True
             if desktop and operation is None:
                 operation = desktop.submit(desktop_operation, None)
             time.sleep(max(0, 1 / args.fps - (time.monotonic() - tick_started)))
+        # Keep the last observation on air while the final line is spoken.
+        audio_deadline = time.monotonic() + 8
+        while (media and media.speaking or speak and speak.speaking) and time.monotonic() < audio_deadline:
+            time.sleep(1 / args.fps)
+            if media:
+                media.write_rgb(rgb)
+            if speak:
+                speak.speak("")
     print(f"{args.title}结束，共 {rounds} 轮模型决策。", flush=True)
