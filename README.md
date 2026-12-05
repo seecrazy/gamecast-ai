@@ -27,7 +27,21 @@ ollama pull qwen2.5vl:3b
 python3 -m gamecast play --game maze --model qwen2.5vl:3b --ticks 10 --speak
 ```
 
-内置目标有 `snake` 和 `maze`，可用 `python3 -m gamecast list` 查看。两者只在模型发出方向键时推进。输入一行评论并回车，可观察主播结合画面的回复。视觉模式的 `--ticks` 计算有效模型决策轮数。若只想离线检查媒体和弹幕，可运行 `python3 -m gamecast play --game snake --demo-rules --ticks 16`，此模式使用旧版规则玩家。[Ollama 视觉接口](https://docs.ollama.com/capabilities/vision) · [Qwen2.5-VL 模型](https://ollama.com/library/qwen2.5vl)
+视觉模式的 `--ticks` 计算有效模型决策轮数。输入一行评论并回车，可观察主播结合画面的回复。若只想离线检查媒体和弹幕，可运行 `python3 -m gamecast play --game snake --demo-rules --ticks 16`。[Ollama 视觉接口](https://docs.ollama.com/capabilities/vision) · [Qwen2.5-VL 模型](https://ollama.com/library/qwen2.5vl)
+
+## 免费预置游戏
+
+这五款游戏随项目提供，Windows、macOS 和 Linux 使用同一内置实现。可在网页的「游戏」菜单中直接选择，也可用 `python3 -m gamecast list` 查看 ID。它们不需要安装额外的游戏客户端，视觉模式需要一个可用的模型服务。
+
+| 游戏 | ID | 测试内容 |
+| --- | --- | --- |
+| 贪吃蛇 | `snake` | 看图避障、方向键与计分 |
+| 迷宫寻路 | `maze` | 空间判断、连续移动与出口 |
+| 信标接力 | `relay` | 通过方向键移动到信标 |
+| 星标点击 | `orbit` | 看图定位并发送鼠标点击 |
+| 数字中继 | `switchboard` | 识别画面中的数字并选择对应按键 |
+
+例如，用 `python3 -m gamecast play --game orbit --model qwen2.5vl:3b --ticks 6` 测鼠标操作。换成 `relay` 或 `switchboard` 可对比同一模型的方向键和数字识别。网页上选择不同游戏后用「切换游戏」继续测。
 
 ## 指定桌面游戏
 

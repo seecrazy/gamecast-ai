@@ -25,7 +25,7 @@
 
 ## 视觉模型改版交班
 
-`play` 默认运行 `gamecast/live.py` 的视觉会话。内置游戏使用 `controls.py` 的方向键和 PNG，桌面从 `desktop.py` 进入 Swift ScreenCaptureKit 及针对进程的键鼠输入。正常视觉模式在模型不可用时停止动作；旧规则演示只能显式使用 `--demo-rules`。
+`play` 默认运行 `gamecast/live.py` 的视觉会话。内置游戏通过 `controls.py` 提供 PNG 画面和按游戏声明的控制能力，桌面从 `desktop.py` 进入 Swift ScreenCaptureKit 及针对进程的键鼠输入。正常视觉模式在模型不可用时停止动作；旧规则演示只能显式使用 `--demo-rules`。
 
 `player.py` 负责发送图片、当前授权动作、目标、人格、近期结果、弹幕与本场记忆，收到完整合法 JSON 才让会话安排操作。macOS 每轮至多执行一个动作，输入前在原生层再核验游戏窗口身份与前台焦点。以 `python3 -m gamecast desktop-check` 诊断权限，实际游戏验收需指定窗口并观察鼠标或按键是否令下一帧改变。可按 README 使用首次已运行的本地或远程视觉服务。临时模型文件和测试录像保留在 Git 工作区外或忽略目录中。
 
@@ -36,3 +36,7 @@
 在仓库根目录运行 `python -m gamecast web`。控制台端口默认为 8765，可用 `--port` 修改。前端位于 `gamecast/web/`，无需构建。控制器在 `gamecast/console.py`，控制动作下发给与 CLI 共用的 `gamecast/live.py`。录制启用后会生成唯一文件名，停止后由控制器提供下载。
 
 Windows 安装 `requirements-windows.txt` 后可选择窗口化的游戏 `.exe`。桌面适配器操作以焦点、窗口句柄、进程身份和客户区几何为约束。媒体模块在各平台以相同双回环链路送入 FFmpeg。Windows 真机接手时优先核对启动、初始截图、客户区坐标、鼠标和按键释放，再复测 PowerShell 语音及录制。当前 macOS 验收覆盖浏览器/模型联动、媒体与状态机，Windows 原生调用在测试中使用替身。
+
+## 免费预置游戏交班
+
+`gamecast/settings.py` 维护目录与游戏目标，CLI 和控制台共享这份配置。新增验收游戏实现 `gamecast/preset_games.py` 中的图像与动作接口，再在同一目录登记。对视觉模式验证先比较模型请求中的两帧，再确认操作日志中的游戏反馈。固定种子能复现局面。媒体录制和弹幕使用同一个正常会话入口。
