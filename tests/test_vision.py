@@ -104,6 +104,38 @@ class VisionTests(unittest.TestCase):
                    "--model-url", url, "--decision-interval", "0", "--model-timeout", "2",
                    "--fps", "20", *options, **kwargs)
 
+    def test_presets_apply_model_actions_and_see_new_pixels(self):
+        cases = (
+            ("relay", key("right"), "beacon lit, 2 remaining; total 1", ("up", "down", "left", "right"), False),
+            ("orbit", {"type": "click", "button": "left", "x": 320 / 639, "y": 119 / 359},
+             "target hit; total 1", (), True),
+            ("switchboard", key("2"), "digit matched; total 1", ("1", "2", "3", "4"), False),
+        )
+        for game, action, result, keys, mouse in cases:
+            with self.subTest(game=game):
+                self.check_preset(game, action, result, keys, mouse)
+
+    def check_preset(self, game, action, action_result, keys, mouse=False):
+        def respond(payload, turn):
+            return 200, decision([action] if turn == 1 else [])
+
+        with model_server(respond) as (url, calls):
+            result = self.play(url, "--game", game, "--seed", "1", "--ticks", "2")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([path for path, _ in calls], ["/v1/chat/completions"] * 2)
+        first, before = observation(calls[0][1])
+        second, after = observation(calls[1][1])
+        self.assertEqual(first["history"], [])
+        self.assertEqual(set(first["allowed_keys"]), set(keys))
+        self.assertEqual(first["mouse"], mouse)
+        self.assertEqual(second["history"], [{"action": action, "result": action_result}])
+        for image in (before, after):
+            self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual(struct.unpack(">II", image[16:24]), (640, 360))
+        self.assertNotEqual(before, after)
+        self.assertEqual(result.stdout.count("[操作]"), 1)
+
     def test_both_protocols_move_game_using_model_action_and_see_new_pixels(self):
         cases = (("snake", "openai", "/v1/chat/completions", "up"),
                  ("maze", "ollama", "/api/chat", "right"))

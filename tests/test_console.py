@@ -13,6 +13,7 @@ from unittest.mock import patch
 from gamecast.console import Console, ControlServer
 from gamecast.controls import BuiltinGame
 from gamecast.desktop_errors import DesktopFocusLost
+from tests.test_gamecast import cli
 from tests.test_vision import decision, key, model_server, observation, player_pixel
 
 
@@ -73,6 +74,17 @@ class ConsoleTests(unittest.TestCase):
             if time.monotonic() >= deadline:
                 self.fail(f"控制台没有达到预期状态：{state}")
             time.sleep(0.04)
+
+    def test_web_catalog_matches_the_cli_and_includes_playing_instructions(self):
+        listing = cli("list")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        titles = dict(line.split("\t", 1) for line in listing.stdout.splitlines())
+        with control_server() as client:
+            status, state = client.get()
+        self.assertEqual(status, 200, state)
+        self.assertEqual(state["games"], titles)
+        self.assertEqual(set(state["game_goals"]), set(titles))
+        self.assertTrue(all(goal.strip() for goal in state["game_goals"].values()))
 
     def test_console_request_boundaries(self):
         with control_server() as client:
