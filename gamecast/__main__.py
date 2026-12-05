@@ -1,9 +1,11 @@
 """Command-line interface for the autonomous game broadcaster."""
 import argparse
+import json
 import math
 import os
 import re
 import signal
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,7 +31,8 @@ def seconds(value):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python3 -m gamecast", description="自主游戏主播")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="列出游戏")
+    commands.add_parser("list", help="列出内置验收游戏")
+    commands.add_parser("desktop-check", help="检查本机 macOS 窗口采集和输入权限")
     play = commands.add_parser("play", help="启动游戏与解说")
     game_target = play.add_mutually_exclusive_group()
     game_target.add_argument("--game", choices=GAMES)
@@ -59,6 +62,17 @@ def main(argv=None):
     if args.command == "list":
         print("\n".join(f"{key}\t{title}" for key, title in GAMES.items()))
         return 0
+    if args.command == "desktop-check":
+        from .desktop import desktop_helper
+        try:
+            helper = desktop_helper()
+            access = json.loads(subprocess.check_output([str(helper), "check"], timeout=10))
+            print(f"桌面助手路径 {helper}")
+            print(f"屏幕录制 {access['capture']}，辅助功能 {access['input']}")
+            return 0 if all(access.values()) else 1
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"检查失败：{exc}", file=sys.stderr)
+            return 1
     args.game = args.game or "snake"
     if args.window and not args.app:
         parser.error("--window 需要 --app")
