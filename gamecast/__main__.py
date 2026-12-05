@@ -1,6 +1,5 @@
 """Command-line interface for the autonomous game broadcaster."""
 import argparse
-import json
 import math
 import os
 import signal
@@ -70,13 +69,13 @@ def main(argv=None):
             print(f"控制台启动失败：{exc}", file=sys.stderr)
             return 1
     if args.command == "desktop-check":
-        from .desktop import desktop_helper
+        from .desktop import desktop_status
         try:
-            helper = desktop_helper()
-            access = json.loads(subprocess.check_output([str(helper), "check"], timeout=10))
-            print(f"桌面助手路径 {helper}")
-            print(f"屏幕录制 {access['capture']}，辅助功能 {access['input']}")
-            return 0 if all(access.values()) else 1
+            access = desktop_status()
+            ready = access.pop("ready")
+            for name, state in access.items():
+                print(f"{name} {state}")
+            return 0 if ready else 1
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
             print(f"检查失败：{exc}", file=sys.stderr)
             return 1

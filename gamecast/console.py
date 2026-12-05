@@ -37,12 +37,14 @@ def validated_patch(patch):
     checked = {}
     for key, value in patch.items():
         if key in FIELDS:
-            if not isinstance(value, str) or len(value) > FIELDS[key] or "<" in value and key == "api_key":
+            if not isinstance(value, str) or len(value) > FIELDS[key]:
                 raise ValueError(f"字段 {key} 无效")
             if any(ord(c) < 32 and c not in "\n\t" or ord(c) == 127 for c in value):
                 raise ValueError(f"字段 {key} 含控制字符")
             if key in ("api_key", "model_url", "model") and any(c.isspace() for c in value.strip()):
                 raise ValueError(f"字段 {key} 不能含空白")
+            if key == "api_key" and not value.isascii():
+                raise ValueError("API Key 需要 ASCII 字符")
             checked[key] = value.strip()
         elif key in FLAGS:
             if type(value) is not bool:
@@ -184,8 +186,12 @@ class Console:
             failure = "游戏会话异常结束"
         with self.lock:
             self.worker = None
-            if args.record and args.record.is_file() and args.record.stat().st_size > 0 and failure is None:
-                self.recording = args.record
+            if args.record and failure is None:
+                try:
+                    if args.record.stat().st_size > 0:
+                        self.recording = args.record
+                except OSError:
+                    pass
             self.error = failure
             self.status = "failed" if failure else ("idle" if cancel.is_set() else "finished")
             self._log(failure or "会话已停止")

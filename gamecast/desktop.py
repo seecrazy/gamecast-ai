@@ -123,3 +123,27 @@ class DesktopGame:
             self.identity = None
             if self.workspace:
                 self.workspace.cleanup()
+
+
+def desktop_target():
+    """Select the desktop backend only when a desktop game is requested."""
+    system = platform.system()
+    if system == "Windows":
+        from .windows import WindowsGame, WINDOWS_KEYS
+        return WindowsGame, WINDOWS_KEYS
+    if system == "Darwin":
+        return DesktopGame, DESKTOP_KEYS
+    raise RuntimeError("桌面游戏当前支持 Windows 和 macOS")
+
+
+def desktop_status():
+    system = platform.system()
+    if system == "Windows":
+        from .windows import desktop_check
+        return desktop_check()
+    if system == "Darwin":
+        helper = desktop_helper()
+        status = json.loads(subprocess.check_output([str(helper), "check"], timeout=10))
+        return {"ready": all(status.values()), "助手": str(helper), "屏幕录制": status["capture"],
+                "辅助功能": status["input"]}
+    return {"ready": False, "桌面适配": "当前支持 Windows 和 macOS"}

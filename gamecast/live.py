@@ -53,13 +53,16 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
         if cancel.is_set():
             return
         if args.app:
-            from .desktop import DESKTOP_KEYS, DesktopGame
-            game = stack.enter_context(DesktopGame(args.app, window_title=args.window))
-            keys, mouse = DESKTOP_KEYS, True
+            from .desktop import desktop_target
+            game_type, keys = desktop_target()
+            game = stack.enter_context(game_type(args.app, window_title=args.window))
+            mouse = True
         else:
             game = BuiltinGame(args.game, args.seed)
             keys, mouse = game.keys, game.mouse
 
+        if cancel.is_set():
+            return
         image, rgb = game.capture()
         frame_at = time.monotonic()
         operation = None
@@ -95,8 +98,8 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             return "input sent"
 
         def desktop_operation(action):
-            result = apply(action) if action else None
-            frame = game.capture()
+            result = apply(action) if action and not cancel.is_set() else None
+            frame = (image, rgb) if cancel.is_set() else game.capture()
             return result, frame, time.monotonic()
 
         def report(action, result):
