@@ -39,7 +39,7 @@ def run(args, streams):
                 result = player.decide(image, **arguments)
             except PlayerError as exc:
                 result = exc
-            results.put((result, references, started))
+            results.put((result, references, started, time.monotonic()))
 
     with ExitStack() as stack:
         if args.app:
@@ -121,11 +121,13 @@ def run(args, streams):
                 print(f"[{comment.platform}] {printable(comment.author)}：{printable(comment.text)}", flush=True)
 
             try:
-                decision, references, observed = results.get_nowait()
+                decision, references, observed, completed = results.get_nowait()
             except queue.Empty:
                 if inflight and tick_started - request_started >= args.model_timeout:
                     raise RuntimeError("视觉模型决策超时，未发送游戏输入")
             else:
+                if completed - request_started >= args.model_timeout:
+                    raise RuntimeError("视觉模型决策超时，未发送游戏输入")
                 inflight = False
                 next_request = time.monotonic() + args.decision_interval
                 if isinstance(decision, PlayerError):
