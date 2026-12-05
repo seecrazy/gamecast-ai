@@ -27,6 +27,7 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
     history = deque(maxlen=12)
     actionable = deque()
     recent_chat = deque(maxlen=8)
+    worker_stopped = threading.Event()
     exchange = queue.Queue(maxsize=1)
     results = queue.Queue(maxsize=1)
     chat_status = {}
@@ -38,9 +39,9 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
     request_started = action_deadline = 0.0
 
     def inference():
-        while True:
+        while not worker_stopped.is_set():
             task = exchange.get()
-            if task is None:
+            if task is None or worker_stopped.is_set() or cancel.is_set():
                 return
             image, arguments, references, started = task
             try:
@@ -98,8 +99,9 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             return "input sent"
 
         def desktop_operation(action):
-            result = apply(action) if action and not cancel.is_set() else None
-            frame = (image, rgb) if cancel.is_set() else game.capture()
+            halted = cancel.is_set() or worker_stopped.is_set()
+            result = apply(action) if action and not halted else None
+            frame = (image, rgb) if halted else game.capture()
             return result, frame, time.monotonic()
 
         def report(action, result):
@@ -107,6 +109,7 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             log(f"[操作] {action} → {result}")
 
         def stop_worker():
+            worker_stopped.set()
             try:
                 exchange.put_nowait(None)
             except queue.Full:
@@ -121,9 +124,9 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             if operation and operation.done():
                 result, (image, rgb), frame_at = operation.result()
                 operation = None
-                if active_action:
+                if active_action and result is not None:
                     report(active_action, result)
-                    active_action = None
+                active_action = None
             for platform, state in chat.statuses().items():
                 if chat_status.get(platform) != state:
                     log(f"[{platform}] {printable(state)}")
