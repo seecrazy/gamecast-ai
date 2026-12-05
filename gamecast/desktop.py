@@ -85,7 +85,7 @@ class DesktopGame:
         self.helper = desktop_helper()
         identity = json.loads(self._call("launch", self.title, timeout=45))
         self.workspace = tempfile.TemporaryDirectory(prefix="gamecast-window-")
-        self.identity = [str(identity[k]) for k in ("pid", "date", "window")]
+        self.identity = [str(identity[k]) for k in ("pid", "date", "window", "geometry")]
         return self
 
     def capture(self):

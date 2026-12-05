@@ -49,6 +49,11 @@ struct Desktop {
         }
     }
 
+    static func geometry(_ window: SCWindow) -> String {
+        let frame = window.frame
+        return [frame.minX, frame.minY, frame.width, frame.height].map { String(Double($0)) }.joined(separator: ",")
+    }
+
     static func launch(_ path: String, _ title: String) async throws {
         try requirePermissions()
         let url = URL(fileURLWithPath: path)
@@ -66,7 +71,7 @@ struct Desktop {
                 (title.isEmpty || $0.title == title) && $0.frame.width > 0 && $0.frame.height > 0
             }), NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
                 try emit(["pid": app.processIdentifier, "date": date.timeIntervalSince1970,
-                          "window": win.windowID])
+                          "window": win.windowID, "geometry": geometry(win)])
                 return
             }
             try await Task.sleep(nanoseconds: 200_000_000)
@@ -188,7 +193,7 @@ struct Desktop {
             return
         }
         try requirePermissions()
-        guard args.count >= 6, let pid = Int32(args[2]), let date = Double(args[3]),
+        guard args.count >= 7, let pid = Int32(args[2]), let date = Double(args[3]),
               let window = UInt32(args[4]), let app = NSRunningApplication(processIdentifier: pid),
               samePath(app.bundleURL, args[1]), let actual = app.launchDate,
               abs(actual.timeIntervalSince1970 - date) < 0.0001 else {
@@ -199,10 +204,13 @@ struct Desktop {
         guard let win = content.windows.first(where: {
             $0.windowID == window && $0.owningApplication?.processID == pid
         }) else { throw Failure("游戏窗口已关闭。") }
+        guard geometry(win) == args[5] else {
+            throw Failure("游戏窗口尺寸或位置发生变化，请以新的窗口启动会话。")
+        }
         if args[0] == "capture" {
-            try await capture(win, args[5])
+            try await capture(win, args[6])
         } else if args[0] == "act" {
-            try act(app, win, Array(args.dropFirst(5)))
+            try act(app, win, Array(args.dropFirst(6)))
         } else {
             throw Failure("未知桌面命令。")
         }
