@@ -54,14 +54,29 @@ function setStatus(element, message, kind) {
   if (element.dataset.kind !== kind) element.dataset.kind = kind;
 }
 
-function renderCatalog(catalog) {
+function renderCatalog(catalog, groups = {}) {
   if (!catalog) return;
-  const signature = JSON.stringify(catalog);
+  const signature = JSON.stringify([catalog, groups]);
   if (signature === catalogSignature) return;
   catalogSignature = signature;
   const selected = fields.game.value;
   games = {...catalog, desktop: "桌面游戏"};
-  fields.game.replaceChildren(...Object.entries(games).map(([id, name]) => new Option(name, id)));
+  const assigned = new Set();
+  const categories = [];
+  for (const [name, ids] of Object.entries(groups)) {
+    const category = document.createElement("optgroup");
+    category.label = name;
+    for (const id of ids) {
+      if (!(id in catalog) || assigned.has(id)) continue;
+      category.append(new Option(catalog[id], id));
+      assigned.add(id);
+    }
+    if (category.children.length) categories.push(category);
+  }
+  const other = Object.entries(games)
+    .filter(([id]) => !assigned.has(id))
+    .map(([id, name]) => new Option(name, id));
+  fields.game.replaceChildren(...categories, ...other);
   if (selected in games) fields.game.value = selected;
 }
 
@@ -197,7 +212,7 @@ async function renderFrame(frame) {
 
 function render(newState, forceConfig = false) {
   state = newState;
-  renderCatalog(state.games);
+  renderCatalog(state.games, state.game_groups);
   const status = states[state.status] ? state.status : "idle";
   setStatus(byId("connection"), "本机已连接", "running");
   byId("platform").textContent = platformName(state.platform || "");

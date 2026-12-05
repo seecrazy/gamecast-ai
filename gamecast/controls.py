@@ -5,8 +5,12 @@ import zlib
 from .game import SnakeGame
 from .maze import Maze
 from .media import HEIGHT, WIDTH, render_rgb
+from .motion_games import MOTION_GAMES
 from .preset_games import PRESET_GAMES
+from .puzzle_games import PUZZLE_GAMES
 
+
+BUILTIN_PRESETS = {**PRESET_GAMES, **MOTION_GAMES, **PUZZLE_GAMES}
 
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 
@@ -26,9 +30,9 @@ class BuiltinGame:
     mouse = False
 
     def __init__(self, game, seed):
-        self.preset = game in PRESET_GAMES
+        self.preset = game in BUILTIN_PRESETS
         if self.preset:
-            self.state = PRESET_GAMES[game](seed)
+            self.state = BUILTIN_PRESETS[game](seed)
             self.keys, self.mouse = self.state.keys, self.state.mouse
         elif game == "snake":
             self.state = SnakeGame(seed)

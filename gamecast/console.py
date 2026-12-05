@@ -15,7 +15,7 @@ from pathlib import Path
 from . import live
 from .chat import Comment
 from .player import VisionPlayer
-from .settings import DESKTOP_GOAL, GAMES, GOALS, PERSONA, model_url, stream_urls
+from .settings import DESKTOP_GOAL, GAMES, GAME_GROUPS, GOALS, PERSONA, model_url, stream_urls
 
 
 WEB = Path(__file__).with_name("web")
@@ -105,7 +105,7 @@ class Console:
 
     def state(self):
         with self.lock:
-            return dict(status=self.status, games=GAMES, game_goals=GOALS,
+            return dict(status=self.status, games=GAMES, game_groups=GAME_GROUPS, game_goals=GOALS,
                         config=self._public(self.config), active=self._public(self.active),
                         logs=list(self.logs), frame=self.frame_no if self.preview else 0, platform=self.system,
                         recording=self.recording.name if self.recording else None,
