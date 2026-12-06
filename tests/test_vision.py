@@ -156,7 +156,7 @@ class VisionTests(unittest.TestCase):
                 def respond(payload, turn):
                     if turn == 1:
                         return 200, decision([key(direction)], "试试这个方向。", memory="走了一步")
-                    return 200, decision()
+                    return 200, decision([key(direction)] if game == "snake" else [])
 
                 with model_server(respond) as (url, calls):
                     result = self.play(url, "--game", game, "--seed", "1", "--ticks", "2",
@@ -180,8 +180,82 @@ class VisionTests(unittest.TestCase):
                     self.assertEqual(y1, y2)
                     self.assertGreater(x2, x1)
                 self.assertIn("[解说] 试试这个方向。", result.stdout)
-                self.assertEqual(result.stdout.count("[操作]"), 1)
+                self.assertEqual(result.stdout.count("[操作]"), 2 if game == "snake" else 1)
                 self.assertIn("2 轮模型决策", result.stdout)
+
+    def test_snake_board_reports_food_eaten_by_the_models_exact_moves(self):
+        controls = ("up", "up", "up", "right", "right", "right", "down")
+
+        def respond(payload, turn):
+            return 200, decision([key(controls[turn - 1])])
+
+        with model_server(respond) as (url, calls):
+            result = self.play(url, "--game", "snake", "--seed", "1", "--ticks", str(len(controls)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), len(controls))
+        first, before = observation(calls[0][1])
+        last, after = observation(calls[-1][1])
+        self.assertEqual(set(first["allowed_keys"]), {"up", "down", "left", "right", "space"})
+        self.assertEqual(first["observation"], {
+            "width": 20, "height": 14,
+            "head": [5, 6], "body": [[4, 6], [3, 6]], "food": [8, 3],
+            "round": 1, "score": 0, "round_over": False,
+        })
+        self.assertEqual(last["observation"]["head"], first["observation"]["food"])
+        self.assertEqual(last["observation"]["score"], 1)
+        self.assertNotEqual(last["observation"]["food"], first["observation"]["food"])
+        self.assertEqual(last["history"], [
+            {"action": key(name), "result": "eat" if index == 5 else "move"}
+            for index, name in enumerate(controls[:-1])
+        ])
+        self.assertNotEqual(before, after)
+
+    def test_snake_reverse_is_blocked_and_wall_collision_requires_space(self):
+        controls = ["left"] + ["up"] * 8 + ["space", "right"]
+
+        def respond(payload, turn):
+            return 200, decision([key(controls[turn - 1])])
+
+        with model_server(respond) as (url, calls):
+            result = self.play(url, "--game", "snake", "--seed", "1", "--ticks", str(len(controls)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        frames = [observation(payload) for _, payload in calls]
+        self.assertEqual(frames[0][1], frames[1][1])
+        self.assertEqual(frames[1][0]["history"][-1]["result"], "reverse_blocked")
+        self.assertEqual(frames[8][0]["history"][-1]["result"], "wall_collision")
+        self.assertTrue(frames[8][0]["observation"]["round_over"])
+        self.assertNotEqual(frames[7][1], frames[8][1])
+        self.assertEqual(frames[9][0]["history"][-1]["result"], "round_over")
+        self.assertEqual(frames[8][1], frames[9][1])
+        self.assertEqual(frames[10][0]["history"][-1]["result"], "restart")
+        self.assertFalse(frames[10][0]["observation"]["round_over"])
+        self.assertEqual(frames[10][0]["observation"]["round"], 2)
+        self.assertEqual(frames[10][0]["observation"]["head"], [5, 6])
+
+    def test_snake_pixels_and_other_games_do_not_send_board_fields(self):
+        cases = (("snake", ("--snake-input", "pixels")), ("maze", ("--snake-input", "board")))
+        for game, options in cases:
+            with self.subTest(game=game):
+                with model_server(lambda payload, turn: (200, decision([key("right")]))) as (url, calls):
+                    result = self.play(url, "--game", game, "--ticks", "2", *options, backend="ollama")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([path for path, _ in calls], ["/api/chat"] * 2)
+                frames = [observation(payload) for _, payload in calls]
+                self.assertTrue(all("observation" not in context for context, _ in frames))
+                self.assertNotEqual(frames[0][1], frames[1][1])
+
+    def test_snake_rejects_wait_and_empty_turns_without_moving(self):
+        def respond(payload, turn):
+            return 200, decision([{"type": "wait", "duration_ms": 40}] if turn == 1 else [])
+
+        with model_server(respond) as (url, calls):
+            result = self.play(url, "--game", "snake", "--ticks", "1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("[操作]", result.stdout)
+        frames = [observation(payload) for _, payload in calls]
+        self.assertTrue(all(context["history"] == [] for context, _ in frames))
+        self.assertEqual(len({frame for _, frame in frames}), 1)
 
     def test_provider_error_and_invalid_batch_leave_game_untouched(self):
         def respond(payload, turn):
@@ -228,7 +302,7 @@ class VisionTests(unittest.TestCase):
                 return 200, decision([dict(type="wait", duration_ms=150)], replies=replies)
 
             with model_server(respond) as (url, calls):
-                result = self.play(url, "--chat", "bridge", "--reply", "--ticks", "6", env=env)
+                result = self.play(url, "--game", "maze", "--chat", "bridge", "--reply", "--ticks", "6", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             comments = [comment for _, payload in calls
                         for comment in observation(payload)[0]["comments"]]

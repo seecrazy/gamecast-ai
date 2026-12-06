@@ -114,7 +114,10 @@ class ConsoleTests(unittest.TestCase):
         def respond(payload, _):
             context, _ = observation(payload)
             replies = [dict(id=comment["id"], text="收到网页评论") for comment in context["comments"]]
-            actions = [key("up" if context["game"] == "贪吃蛇" else "right")] if not context["history"] else []
+            if context["game"] == "贪吃蛇":
+                actions = [key("space" if context["history"] else "up")]
+            else:
+                actions = [key("right")] if not context["history"] else []
             return 200, decision(actions, "观察中", replies)
 
         secret = "unit-test-model-key"
@@ -175,6 +178,26 @@ class ConsoleTests(unittest.TestCase):
         self.assertIn(message, [item["text"] for turn, _ in snake for item in turn["comments"]])
         self.assertTrue(maze, "换游戏后视觉模型应该收到迷宫画面")
         self.assertEqual(maze[0][0]["history"], [])
+
+    def test_web_snake_observation_mode_reaches_the_model(self):
+        def respond(payload, _):
+            return 200, decision([key("right")])
+
+        with model_server(respond) as (url, calls), control_server() as client:
+            self.assertEqual(client.get()[1]["config"]["snake_input"], "board")
+            self.assertEqual(client.post("config", {"snake_input": "invalid"})[0], 400)
+            status, started = client.post("start", {"game": "snake", "snake_input": "pixels",
+                                                    "backend": "ollama", "model_url": url, "model": "stub"})
+            self.assertEqual(status, 200, started)
+            self.wait_for(client, lambda state: state["frame"] >= 2 and bool(calls))
+            self.assertEqual(client.get()[1]["active"]["snake_input"], "pixels")
+            self.assertTrue(all("observation" not in observation(payload)[0] for _, payload in calls))
+            status, switched = client.post("switch", {"snake_input": "board"})
+            self.assertEqual(status, 200, switched)
+            self.wait_for(client, lambda state: any("observation" in observation(payload)[0]
+                                                    for _, payload in calls))
+            self.assertEqual(client.get()[1]["active"]["snake_input"], "board")
+            self.assertEqual(client.post("stop")[0], 200)
 
     def test_last_recording_stays_downloadable_after_switch(self):
         recording = b"completed recording fixture"
