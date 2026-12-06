@@ -1,4 +1,4 @@
-"""A pixel-only test target using the bundled games' manual controls."""
+"""Render bundled games and forward the model's manual controls."""
 import struct
 import zlib
 
@@ -8,6 +8,7 @@ from .media import HEIGHT, WIDTH, render_rgb
 from .motion_games import MOTION_GAMES
 from .preset_games import PRESET_GAMES
 from .puzzle_games import PUZZLE_GAMES
+from .snake_view import snake_rgb
 
 
 BUILTIN_PRESETS = {**PRESET_GAMES, **MOTION_GAMES, **PUZZLE_GAMES}
@@ -30,12 +31,14 @@ class BuiltinGame:
     mouse = False
 
     def __init__(self, game, seed):
+        self.snake = game == "snake"
         self.preset = game in BUILTIN_PRESETS
         if self.preset:
             self.state = BUILTIN_PRESETS[game](seed)
             self.keys, self.mouse = self.state.keys, self.state.mouse
-        elif game == "snake":
+        elif self.snake:
             self.state = SnakeGame(seed)
+            self.keys = (*DIRECTIONS, "space")
         elif game == "maze":
             self.state = Maze(seed, solve=False)
         else:
@@ -45,12 +48,27 @@ class BuiltinGame:
 
     def capture(self):
         if self.last_tick != self.state.tick:
-            rgb = self.state.render() if self.preset else render_rgb(self.state)
+            if self.snake:
+                rgb = snake_rgb(self.state)
+            elif self.preset:
+                rgb = self.state.render()
+            else:
+                rgb = render_rgb(self.state)
             self.last_frame = png(rgb), rgb
             self.last_tick = self.state.tick
         return self.last_frame
 
+    def observation(self):
+        state = self.state
+        return {
+            "width": state.width, "height": state.height,
+            "head": state.body[0], "body": state.body[1:], "food": state.food,
+            "round": state.round, "score": state.score, "round_over": state.finished,
+        }
+
     def apply(self, action):
         if self.preset:
             return self.state.apply(action)
+        if self.snake and action["key"] == "space":
+            return self.state.restart()
         return self.state.press(*DIRECTIONS[action["key"]])

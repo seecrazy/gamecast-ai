@@ -48,14 +48,18 @@ def line(value, limit, label):
     return value.strip()
 
 
-def validate(result, keys, ids, mouse=True, max_actions=4):
+def validate(result, keys, ids, mouse=True, max_actions=4, key_turn=False):
     require(isinstance(result, dict) and set(result) ==
             {"actions", "commentary", "replies", "memory"}, "decision")
     actions = result["actions"]
     require(isinstance(actions, list) and len(actions) <= max_actions, "actions")
+    if key_turn:
+        require(len(actions) == 1, "需要一个按键动作")
     for action in actions:
         require(isinstance(action, dict), "action")
         kind = action.get("type")
+        if key_turn:
+            require(kind == "key", "仅接收按键动作")
         if kind in ("key", "wait"):
             fields = {"type", "duration_ms"}
             if kind == "key":
@@ -87,7 +91,7 @@ def validate(result, keys, ids, mouse=True, max_actions=4):
     return Decision(actions, commentary, replies, memory)
 
 
-def decision_schema(keys, ids, mouse, max_actions):
+def decision_schema(keys, ids, mouse, max_actions, key_turn=False):
     def record(**fields):
         return {"type": "object", "properties": fields, "required": list(fields),
                 "additionalProperties": False}
@@ -96,17 +100,22 @@ def decision_schema(keys, ids, mouse, max_actions):
         return {"type": "array", "items": items, "maxItems": limit}
 
     duration = {"type": "integer", "minimum": 20, "maximum": 1000}
-    actions = [record(type={"const": "wait"}, duration_ms=duration)]
+    actions = []
     if keys:
-        actions.insert(0, record(type={"const": "key"}, key={"enum": keys}, duration_ms=duration))
-    if mouse:
-        coordinate = {"type": "number", "minimum": 0, "maximum": 1}
-        actions.extend([record(type={"const": "click"}, button={"enum": ["left", "right"]},
-                               x=coordinate, y=coordinate),
-                        record(type={"const": "move"}, x=coordinate, y=coordinate)])
+        actions.append(record(type={"const": "key"}, key={"enum": keys}, duration_ms=duration))
+    if not key_turn:
+        actions.append(record(type={"const": "wait"}, duration_ms=duration))
+        if mouse:
+            coordinate = {"type": "number", "minimum": 0, "maximum": 1}
+            actions.extend([record(type={"const": "click"}, button={"enum": ["left", "right"]},
+                                   x=coordinate, y=coordinate),
+                            record(type={"const": "move"}, x=coordinate, y=coordinate)])
+    action_array = array({"anyOf": actions}, max_actions)
+    if key_turn:
+        action_array["minItems"] = 1
     text = {"type": "string", "maxLength": 160}
     reply = record(id={"enum": ids} if ids else {"type": "string"}, text=text)
-    return record(actions=array({"anyOf": actions}, max_actions), commentary=text,
+    return record(actions=action_array, commentary=text,
                   replies=array(reply, 3 if ids else 0), memory={"type": "string", "maxLength": 320})
 
 
@@ -142,7 +151,7 @@ class VisionPlayer:
         self.http = build_opener(NoRedirect())
 
     def decide(self, image, *, game, goal, persona, keys, history, comments, memory="", mouse=True,
-               max_actions=4, observation=None):
+               max_actions=4, observation=None, key_turn=False):
         if not image or len(image) > 8 * 1024 * 1024:
             raise PlayerError("模型截图为空或过大")
         if image.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -156,6 +165,8 @@ class VisionPlayer:
         context = dict(game=game, goal=goal, persona=persona, allowed_keys=keys,
                        mouse=mouse, max_actions=max_actions, history=list(history)[-8:], comments=audience, memory=memory)
         instruction = SYSTEM.replace("actions 最多 4 个", f"actions 最多 {max_actions} 个")
+        if key_turn:
+            instruction += "\n本游戏按键才会推进局面。每轮必须返回一个 key 动作。活动局用方向键，结束后按 space。"
         if observation is not None:
             context["observation"] = observation
             instruction += (
@@ -168,7 +179,7 @@ class VisionPlayer:
         system = {"role": "system", "content": instruction}
         payload = {"model": self.model, "stream": False}
         ids = [item["id"] for item in audience]
-        schema = decision_schema(keys, ids, mouse, max_actions)
+        schema = decision_schema(keys, ids, mouse, max_actions, key_turn)
         if self.provider == "ollama":
             user = {"role": "user", "content": prompt, "images": [encoded]}
             payload.update(format=schema, options={"temperature": 0.2, "num_predict": 768})
@@ -201,4 +212,4 @@ class VisionPlayer:
             raise PlayerError(f"无法连接视觉模型 ({type(error).__name__})") from None
         except (KeyError, IndexError, ValueError, TypeError, RecursionError):
             raise PlayerError("视觉模型未返回完整的 JSON 决策") from None
-        return validate(raw, keys, ids, mouse, max_actions)
+        return validate(raw, keys, ids, mouse, max_actions, key_turn)

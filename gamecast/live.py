@@ -2,7 +2,7 @@
 import queue
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 
@@ -34,6 +34,10 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
     chat_status = {}
     comment_id = rounds = failures = 0
     memory = ""
+    snake = not args.app and args.game == "snake"
+    snake_board = snake and getattr(args, "snake_input", "board") == "board"
+    snake_events = Counter()
+    highest_score = 0
     inflight = False
     paused = False
     observation_epoch = 0
@@ -109,6 +113,10 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
             return result, frame, time.monotonic()
 
         def report(action, result):
+            nonlocal highest_score
+            if snake:
+                snake_events[result] += 1
+                highest_score = max(highest_score, game.state.score)
             history.append({"action": action, "result": result})
             log(f"[操作] {action} → {result}")
 
@@ -234,7 +242,8 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
                     exchange.put_nowait((image, {
                         "game": args.title, "goal": args.goal, "persona": args.persona,
                         "keys": keys, "history": list(history), "comments": comments,
-                        "memory": memory, "mouse": mouse, "max_actions": 1
+                        "memory": memory, "mouse": mouse, "max_actions": 1,
+                        "observation": game.observation() if snake_board else None, "key_turn": snake,
                     }, references, frame_at if desktop else now, observation_epoch))
                     request_started = now
                     inflight = True
@@ -250,4 +259,8 @@ def run(args, streams, *, cancel=None, on_log=None, on_frame=None, browser_chat=
                 media.write_rgb(rgb)
             if speak:
                 speak.speak("")
+    if snake:
+        food = snake_events["eat"] + snake_events["win"]
+        collisions = snake_events["wall_collision"] + snake_events["body_collision"]
+        log(f"[成绩] 吃食 {food}，最高分 {highest_score}，碰撞 {collisions}，重开 {snake_events['restart']}。")
     log(f"{args.title}结束，共 {rounds} 轮模型决策。")
