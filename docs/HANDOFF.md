@@ -40,3 +40,7 @@ Windows 安装 `requirements-windows.txt` 后可选择窗口化的游戏 `.exe`�
 ## 免费预置游戏交班
 
 `gamecast/settings.py` 维护目录与游戏目标，CLI 和控制台共享这份配置。新增验收游戏沿用 `gamecast/preset_games.py` 中的图像与动作接口。回合街机和物理模拟位于 `motion_games.py`，解谜、记忆和资源分配位于 `puzzle_games.py`。在控制适配器登记构造器，再在共享目录设置显示名称、玩法和分组。对视觉模式验证先比较模型请求中的两帧，再确认操作日志中的游戏反馈。固定种子能复现局面。媒体录制和弹幕使用同一个正常会话入口。
+
+## 贪吃蛇观察模式
+
+CLI 参数 `--snake-input board|pixels` 和控制台同名配置传给会话。在 `board` 下，`controls.py` 提供同帧的原始坐标和得分，`player.py` 同时发送 PNG 和公开棋盘读数。`pixels` 保留只看画面和既有操作反馈的验收入口。动作协议在贪吃蛇每轮要求一个键。手动状态与旧规则演示分开，终局不再消费方向键自动开新局。

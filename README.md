@@ -48,6 +48,17 @@ python3 -m gamecast play --game maze --model qwen2.5vl:3b --ticks 10 --speak
 
 例如，用 `python3 -m gamecast play --game orbit --model qwen2.5vl:3b --ticks 6` 测鼠标操作。换成 `relay` 或 `switchboard` 可对比同一模型的方向键和数字识别。也可以用 `echo` 测试模型能否在画面变化后记住序列，用 `lander` 测试多步控制。陨石和着陆都按输入推进，以便高延迟模型稳定取得下一帧。网页上选择不同游戏后用「切换游戏」继续测。
 
+## 对比贪吃蛇的观察方式
+
+网页选择贪吃蛇后，可选「截图 + 棋盘坐标」或「仅截图」。默认给模型当前帧和同一棋盘的坐标事实，包括蛇头、蛇身和食物位置。每轮方向仍由模型选择。纯视觉模式只提交截图和既有动作反馈，可用来检查模型从图像识别格子的能力。
+
+```sh
+python3 -m gamecast play --game snake --model qwen2.5vl:7b --seed 114 --ticks 6 --snake-input board
+python3 -m gamecast play --game snake --model qwen2.5vl:7b --seed 114 --ticks 6 --snake-input pixels
+```
+
+一条方向键执行一步，直接撞墙或撞到蛇身会结束这局。原地反向键会被拒绝。蛇头上的眼睛标出朝向，终局画面显示空格提示。退出摘要会给出吃食、最高分、碰撞与重开次数。同一种子和步数有助于比较，模型结果可能随推理设置变化。
+
 ## 指定桌面游戏
 
 | 主机 | 可选游戏 | 准备 |
