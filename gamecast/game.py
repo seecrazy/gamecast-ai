@@ -19,7 +19,13 @@ class SnakeGame:
         self.body = [(5, 6), (4, 6), (3, 6)]
         self.score = 0
         self.finished = False
+        self.outcome = None
         self.food = self._food()
+
+    @property
+    def heading(self):
+        head, neck = self.body[:2]
+        return head[0] - neck[0], head[1] - neck[1]
 
     def _food(self):
         occupied = set(self.body)
@@ -56,22 +62,35 @@ class SnakeGame:
             return "restart"
         moves = list(self._neighbors(self.body[0], set(self.body[:-1])))
         if not moves:
-            self.finished = True
-            return "loss"
+            return self._finish("loss")
         return self._move(max(moves, key=self._rank))
 
     def press(self, dx, dy):
-        self.tick += 1
         if self.finished:
-            self._reset()
-            return "restart"
+            return "round_over"
         x, y = self.body[0]
         nxt = (x + dx, y + dy)
+        if nxt == self.body[1]:
+            return "reverse_blocked"
+        self.tick += 1
+        if not (0 <= nxt[0] < self.width and 0 <= nxt[1] < self.height):
+            return self._finish("wall_collision")
         blocked = self.body if nxt == self.food else self.body[:-1]
-        if not (0 <= nxt[0] < self.width and 0 <= nxt[1] < self.height) or nxt in blocked:
-            self.finished = True
-            return "loss"
+        if nxt in blocked:
+            return self._finish("body_collision")
         return self._move(nxt)
+
+    def restart(self):
+        if not self.finished:
+            return "round_active"
+        self.tick += 1
+        self._reset()
+        return "restart"
+
+    def _finish(self, outcome):
+        self.finished = True
+        self.outcome = outcome
+        return outcome
 
     def _move(self, nxt):
         if nxt != self.food:
@@ -82,8 +101,7 @@ class SnakeGame:
         self.score += 1
         self.food = self._food()
         if self.food is None:
-            self.finished = True
-            return "win"
+            return self._finish("win")
         return "eat"
 
 
