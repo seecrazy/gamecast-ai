@@ -84,6 +84,7 @@ function desktopFields() {
   const guide = state?.game_goals?.[fields.game.value];
   byId("game-guide").textContent = guide || "";
   byId("game-guide").hidden = !guide;
+  byId("snake-input-fields").hidden = fields.game.value !== "snake";
   const desktop = fields.game.value === "desktop";
   byId("desktop-fields").hidden = !desktop;
   fields.app.required = desktop;
@@ -113,6 +114,7 @@ function readConfig() {
     model: text("model"),
     model_url: text("model_url"),
     game: text("game"),
+    snake_input: text("snake_input"),
     app: text("app"),
     window: text("window"),
     goal: text("goal"),
@@ -130,7 +132,7 @@ function readConfig() {
 function loadConfig(config, force) {
   const signature = JSON.stringify(config);
   if (!force && loadedConfig === signature) return;
-  for (const name of ["backend", "model", "model_url", "game", "app", "window", "goal", "persona"]) {
+  for (const name of ["backend", "model", "model_url", "game", "snake_input", "app", "window", "goal", "persona"]) {
     if (typeof config[name] === "string") fields[name].value = config[name];
   }
   for (const name of ["record", "speak", "reply"]) {

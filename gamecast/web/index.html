@@ -85,6 +85,13 @@
             <label for="game">游戏</label>
             <select id="game" name="game" aria-describedby="game-guide"></select>
             <p id="game-guide" class="secondary" hidden></p>
+            <div id="snake-input-fields" class="field-group" hidden>
+              <label for="snake-input">贪吃蛇观察方式</label>
+              <select id="snake-input" name="snake_input">
+                <option value="board">截图 + 棋盘坐标</option>
+                <option value="pixels">仅截图</option>
+              </select>
+            </div>
             <div id="desktop-fields" class="field-group" hidden>
               <label for="app">桌面游戏路径</label>
               <input id="app" name="app" type="text" maxlength="4096" placeholder="输入游戏的绝对路径" spellcheck="false">

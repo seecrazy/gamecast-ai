@@ -141,7 +141,8 @@ class VisionPlayer:
             raise PlayerError("不支持的视觉模型协议")
         self.http = build_opener(NoRedirect())
 
-    def decide(self, image, *, game, goal, persona, keys, history, comments, memory="", mouse=True, max_actions=4):
+    def decide(self, image, *, game, goal, persona, keys, history, comments, memory="", mouse=True,
+               max_actions=4, observation=None):
         if not image or len(image) > 8 * 1024 * 1024:
             raise PlayerError("模型截图为空或过大")
         if image.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -154,9 +155,17 @@ class VisionPlayer:
         audience = list(comments)[-12:]
         context = dict(game=game, goal=goal, persona=persona, allowed_keys=keys,
                        mouse=mouse, max_actions=max_actions, history=list(history)[-8:], comments=audience, memory=memory)
+        instruction = SYSTEM.replace("actions 最多 4 个", f"actions 最多 {max_actions} 个")
+        if observation is not None:
+            context["observation"] = observation
+            instruction += (
+                "\nobservation 是当前帧公开棋盘读数。左上是 (0,0)，向右 x+1，向下 y+1。"
+                "先用 head 和 food 比较位置，判断下一格是否朝向食物、是否占用。body 从蛇头后第一节到蛇尾。"
+                "round_over=true 时用空格重开。以本轮棋盘为准。"
+            )
         prompt = json.dumps(context, ensure_ascii=False)
         encoded = base64.b64encode(image).decode("ascii")
-        system = {"role": "system", "content": SYSTEM.replace("actions 最多 4 个", f"actions 最多 {max_actions} 个")}
+        system = {"role": "system", "content": instruction}
         payload = {"model": self.model, "stream": False}
         ids = [item["id"] for item in audience]
         schema = decision_schema(keys, ids, mouse, max_actions)

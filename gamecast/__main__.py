@@ -6,7 +6,7 @@ import signal
 import subprocess
 import sys
 from pathlib import Path
-from .settings import DESKTOP_GOAL, GAMES, GOALS, PERSONA, RULE_DEMOS, model_url, stream_urls
+from .settings import DESKTOP_GOAL, GAMES, GOALS, PERSONA, RULE_DEMOS, SNAKE_INPUTS, model_url, stream_urls
 
 
 def positive(value):
@@ -36,6 +36,8 @@ def main(argv=None):
     game_target.add_argument("--app", type=Path, metavar="GAME", help="启动并控制 macOS .app 或 Windows .exe")
     play.add_argument("--window", help="用于选择该应用的游戏窗口标题")
     play.add_argument("--demo-rules", action="store_true", help="使用旧版规则演示，仅适用于内置游戏")
+    play.add_argument("--snake-input", choices=SNAKE_INPUTS, default="board",
+                      help="内置贪吃蛇观察方式：board 为截图加坐标，pixels 为纯截图")
     play.add_argument("--seed", type=int, default=1, help="游戏随机种子")
     play.add_argument("--ticks", type=positive, help="运行指定轮模型决策后结束，规则演示按游戏步数")
     play.add_argument("--fps", type=int, choices=range(1, 31), metavar="1..30", default=8)

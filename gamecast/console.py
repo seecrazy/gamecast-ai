@@ -15,13 +15,13 @@ from pathlib import Path
 from . import live
 from .chat import Comment
 from .player import VisionPlayer
-from .settings import DESKTOP_GOAL, GAMES, GAME_GROUPS, GOALS, PERSONA, model_url, stream_urls
+from .settings import DESKTOP_GOAL, GAMES, GAME_GROUPS, GOALS, PERSONA, SNAKE_INPUTS, model_url, stream_urls
 
 
 WEB = Path(__file__).with_name("web")
 FIELDS = {
     "backend": 16, "model": 256, "model_url": 2048, "api_key": 2048,
-    "game": 16, "app": 4096, "window": 256, "goal": 1200, "persona": 1200,
+    "game": 16, "snake_input": 8, "app": 4096, "window": 256, "goal": 1200, "persona": 1200,
 }
 FLAGS = ("record", "speak", "reply")
 CHAT = ("local", "twitch", "youtube", "bridge")
@@ -61,6 +61,8 @@ def validated_patch(patch):
         raise ValueError("请选择 Ollama 或 OpenAI-compatible")
     if checked.get("game", "snake") not in (GAMES.keys() | {"desktop"}):
         raise ValueError("请选择可识别的游戏")
+    if checked.get("snake_input", "board") not in SNAKE_INPUTS:
+        raise ValueError("贪吃蛇观察方式需为 board 或 pixels")
     if set(checked.get("chat", ())) - set(CHAT):
         raise ValueError("弹幕渠道不受支持")
     return checked
@@ -80,7 +82,7 @@ class Console:
                 initial_url = ""
         self.config = dict(backend="ollama", model=os.environ.get("GAMECAST_MODEL", ""),
                            model_url=initial_url,
-                           api_key="", game="snake", app="", window="", goal="", persona=PERSONA,
+                           api_key="", game="snake", snake_input="board", app="", window="", goal="", persona=PERSONA,
                            record=False, speak=False, chat=["local"], reply=False, stream_env=[])
         self.status = "idle"
         self.active = None
@@ -145,7 +147,7 @@ class Console:
         streams = stream_urls(config["stream_env"])
         filename = datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(4) + ".mp4"
         return Namespace(
-            game=game, app=app, window=config["window"] or None,
+            game=game, snake_input=config["snake_input"], app=app, window=config["window"] or None,
             title=app.stem if app else GAMES[game], goal=config["goal"] or (DESKTOP_GOAL if app else GOALS[game]),
             persona=config["persona"] or PERSONA, backend=backend, model=model, model_url=url, model_key=key,
             record=self.directory / filename if config["record"] else None, speak=config["speak"],
